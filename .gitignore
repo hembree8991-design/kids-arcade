@@ -1,0 +1,12 @@
+# Private custom sprites, family portraits, and ripped show audio — never commit.
+# Ignore everything under private/, but keep empty directories (via .gitkeep) tracked.
+assets/private/**
+!assets/private/**/
+!assets/private/**/.gitkeep
+
+# OS / editor cruft
+Thumbs.db
+.DS_Store
+*.swp
+.vscode/
+.idea/
