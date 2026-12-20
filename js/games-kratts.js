@@ -225,7 +225,7 @@
       if (twoPlayer) players.push(makePlayer(api.mp.p2 || 'daughter', 1));
 
       function makePlayer(hero, slot) {
-        return { hero, slot, x: 80, y: 200, vx: 0, vy: 0, w: 30, h: 36, onGround: false, facing: 1, hearts: settings.threeLives ? 3 : 2, inv: 0, inBubble: false, camX: 0, camY: 0 };
+        return { hero, slot, x: 80, y: 200, vx: 0, vy: 0, w: 30, h: 36, onGround: false, facing: 1, hearts: settings.threeLives ? 3 : 2, inv: 0, inBubble: false, camX: 0, camY: 0, coyote: 0, jumpBuf: 0, animT: 0 };
       }
 
       const levelPath = `levels/${api.opts.level || 'level-1'}.json`;
@@ -235,7 +235,7 @@
       fetch(levelPath).then(r => r.json()).then(lvl => {
         rows = lvl.rows; W = lvl.width; H = lvl.height; levelName = lvl.name;
         rows.forEach((row, ry) => [...row].forEach((ch, rx) => {
-          if (ch === 'E') enemies.push({ x: rx * TILE, y: ry * TILE, w: 34, h: 30, vx: -1, dead: false, ox: rx * TILE });
+          if (ch === 'E') enemies.push({ x: rx * TILE, y: ry * TILE, w: 42, h: 30, vx: -1, dead: false, squashed: false, squashT: 0, animT: 0, ox: rx * TILE, type: lvl.theme === 'savanna' ? 'savanna_beetle' : 'meerkat_scout' });
           if (ch === 'F') api.hud(''); // goal exists
         }));
         players.forEach(p => { p.x = (lvl.spawn.x) * TILE; p.y = (lvl.spawn.y - 1) * TILE; });
@@ -245,7 +245,8 @@
       function solidAt(px, py) {
         const rx = Math.floor(px / TILE), ry = Math.floor(py / TILE);
         if (rx < 0 || rx >= W || ry < 0 || ry >= H) return ry >= H; // sides open? treat floor as solid below
-        return rows[ry][rx] === 'G';
+        const ch = rows[ry][rx];
+        return ch === 'G' || ch === '#' || ch === '?';
       }
 
       function movePlayer(p, dt, frame) {
@@ -261,8 +262,15 @@
         }
         p.vx = mx * 4;
         if (mx !== 0) p.facing = mx > 0 ? 1 : -1;
-        if (jump && p.onGround) { p.vy = -12.5; ArcadeAudio.synth('jump'); }
+        // Jump feel: ~100ms coyote time + ~100ms jump buffering + variable jump height
+        if (p.onGround) p.coyote = 100; else p.coyote -= dt;
+        if (jump) p.jumpBuf = 120; else p.jumpBuf -= dt;
+        if (p.jumpBuf > 0 && p.coyote > 0) {
+          p.vy = -12.5; p.jumpBuf = 0; p.coyote = 0; ArcadeAudio.synth('jump');
+        }
+        if (!jump && p.vy < -4) p.vy = -4; // release early = shorter hop
         p.vy = Math.min(16, p.vy + 0.55);
+        if (p.onGround && Math.abs(p.vx) > 0.1) p.animT += dt; else if (p.onGround) p.animT = 0;
 
         // horizontal
         p.x += p.vx;
@@ -289,7 +297,7 @@
         enemies.forEach(e => {
           if (e.dead || p.inv > 0) return;
           if (Math.abs(e.x + e.w / 2 - (p.x + p.w / 2)) < 34 && Math.abs(e.y + e.h / 2 - (p.y + p.h / 2)) < 34) {
-            if (p.vy > 0 && p.y + p.h < e.y + e.h / 2) { e.dead = true; p.vy = -9; score += 25; ArcadeAudio.synth('smash'); }
+            if (p.vy > 0 && p.y + p.h < e.y + e.h / 2) { e.squashed = true; e.squashT = 900; p.vy = -9; score += 25; ArcadeAudio.synth('smash'); }
             else { p.hearts--; p.inv = 1500; p.vy = -8; ArcadeAudio.synth('wrong'); if (p.hearts <= 0) respawn(p); }
           }
         });
@@ -314,33 +322,70 @@
       function renderViewport(ctx, p, oy, label) {
         ctx.save();
         ctx.beginPath(); ctx.rect(0, oy, canvas.width, VIEW_H); ctx.clip();
-        // sky
-        const sky = { savanna: '#ffd166', caverns: '#2d6a4f', fortress: '#5e548e' };
-        ctx.fillStyle = sky[levelName.includes('Savanna') ? 'savanna' : levelName.includes('Cavern') ? 'caverns' : 'fortress'] || '#8ecae6';
+        // Sky base
+        const skies = { savanna: '#ffe3a3', caverns: '#2d6a4f', fortress: '#5e548e' };
+        ctx.fillStyle = skies[themeKey()] || '#8ecae6';
         ctx.fillRect(0, oy, canvas.width, VIEW_H);
+        // Parallax savanna scene (bottom-anchored, mirror-tiled to hide seams)
+        if (themeKey() === 'savanna') {
+          const bg = Sprites.background('savanna_bg_mid');
+          if (bg) {
+            const bw = VIEW_H * (bg.width / bg.height);
+            const off = (p.camX * 0.35) % bw;
+            let k = Math.floor((p.camX * 0.35) / bw);
+            for (let bx = -off; bx < canvas.width; bx += bw, k++) {
+              if (k % 2) { // mirrored copy — seam blends
+                ctx.save(); ctx.translate(bx + bw, oy); ctx.scale(-1, 1);
+                ctx.drawImage(bg, 0, 0, bw, VIEW_H); ctx.restore();
+              } else ctx.drawImage(bg, bx, oy, bw, VIEW_H);
+            }
+          }
+        }
         ctx.translate(-p.camX, oy - p.camY);
         // tiles in view
         const x0 = Math.max(0, Math.floor(p.camX / TILE)), x1 = Math.min(W, x0 + VIEW_W + 1);
         for (let ry = 0; ry < H; ry++) for (let rx = x0; rx < x1; rx++) {
           const ch = rows[ry][rx];
-          if (ch === 'G') { ctx.fillStyle = '#7f5539'; ctx.fillRect(rx * TILE, ry * TILE, TILE, TILE); ctx.fillStyle = '#9ef01a'; ctx.fillRect(rx * TILE, ry * TILE, TILE, 8); }
-          else if (ch === 'E') { }
+          if (ch === 'G') {
+            if (Sprites.has('grass_tile')) Sprites.drawFrame(ctx, 'grass_tile', 'tile', rx * TILE, ry * TILE, TILE, TILE);
+            else { ctx.fillStyle = '#7f5539'; ctx.fillRect(rx * TILE, ry * TILE, TILE, TILE); ctx.fillStyle = '#9ef01a'; ctx.fillRect(rx * TILE, ry * TILE, TILE, 8); }
+            // decorative thorn bush on some open ground tops
+            if (ry > 0 && rows[ry - 1][rx] === '.' && (rx * 7 + ry * 13) % 17 === 0 && Sprites.has('thorn_bush')) {
+              Sprites.drawFrame(ctx, 'thorn_bush', 'variants', rx * TILE - 6, ry * TILE - 26, TILE + 12, 30, { frameIndex: rx % 4 });
+            }
+          }
+          else if (ch === 'E') { /* enemies drawn below */ }
           else if (ch === 'F') Sprites.draw(ctx, 'goal_flag', rx * TILE, ry * TILE - 10, TILE, TILE + 10);
           else if (ch === 'B') Sprites.draw(ctx, 'aviva_beacon', rx * TILE, ry * TILE, TILE, TILE);
-          else if (ch === '?') Sprites.draw(ctx, 'crate_supply', rx * TILE, ry * TILE, TILE, TILE);
-          else if (ch === '#') Sprites.draw(ctx, 'crate_break', rx * TILE, ry * TILE, TILE, TILE);
+          else if (ch === '?') Sprites.drawFrame(ctx, 'crate_break', 'shake', rx * TILE, ry * TILE, TILE, TILE);
+          else if (ch === '#') Sprites.drawFrame(ctx, 'crate_break', 'intact', rx * TILE, ry * TILE, TILE, TILE);
         }
-        enemies.forEach(e => { if (!e.dead) Sprites.draw(ctx, 'enemy_beetle', e.x, e.y, e.w, e.h); });
+        // enemies (animated walk cycle / squashed stomp frame)
+        enemies.forEach(e => {
+          if (e.dead) return;
+          if (e.squashed) { Sprites.drawFrame(ctx, e.type, 'stomp', e.x - 4, e.y + e.h - 18, e.w + 8, 22); return; }
+          Sprites.drawFrame(ctx, e.type, 'walk', e.x, e.y, e.w, e.h, { facingRight: e.vx > 0, frameIndex: Math.floor(e.animT / 130) });
+        });
+        // players
         players.forEach(pl => {
           if (pl.inv > 0 && Math.floor(pl.inv / 100) % 2) return; // blink
           if (pl.inBubble) { ctx.strokeStyle = '#ade8f4'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(pl.x + 15, pl.y + 18, 30, 0, Math.PI * 2); ctx.stroke(); }
-          Sprites.draw(ctx, pl.hero === 'lucas' ? 'player_lucas' : 'player_daughter', pl.x, pl.y, pl.w, pl.h, pl.facing > 0);
+          const spriteId = pl.hero === 'lucas' ? 'player_lucas' : 'player_daughter';
+          const pw = 42, ph = 48;
+          let frame = 'idle', fi = 0;
+          if (!pl.onGround) frame = pl.vy < 0 ? 'jump' : 'fall';
+          else if (Math.abs(pl.vx) > 0.1) { frame = 'run'; fi = Math.floor(pl.animT / 110); }
+          if (Sprites.has(spriteId)) Sprites.drawFrame(ctx, spriteId, frame, pl.x + pl.w / 2 - pw / 2, pl.y + pl.h - ph, pw, ph, { facingRight: pl.facing > 0, frameIndex: fi });
+          else Sprites.draw(ctx, spriteId, pl.x, pl.y, pl.w, pl.h, pl.facing > 0);
         });
         ctx.restore();
         // HUD per viewport
         ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(6, oy + 6, 150, 28);
         ctx.fillStyle = '#fff'; ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'left';
         ctx.fillText(`${label} ${'❤️'.repeat(Math.max(0, p.hearts))}`, 12, oy + 26);
+      }
+      function themeKey() {
+        return levelName.includes('Savanna') ? 'savanna' : levelName.includes('Cavern') ? 'caverns' : 'fortress';
       }
 
       let bugTimer = 0;
@@ -351,6 +396,8 @@
           // enemy patrol
           enemies.forEach(e => {
             if (e.dead) return;
+            if (e.squashed) { e.squashT -= dt; if (e.squashT <= 0) e.dead = true; return; }
+            e.animT += dt;
             e.x += e.vx;
             if (Math.abs(e.x - e.ox) > 80 || solidAt(e.x + (e.vx > 0 ? e.w : 0), e.y + e.h / 2)) e.vx *= -1;
           });

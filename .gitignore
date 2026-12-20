@@ -4,6 +4,18 @@ assets/private/**
 !assets/private/**/
 !assets/private/**/.gitkeep
 
+# Custom art drops (family characters, show-adjacent enemies, backgrounds, props) —
+# same rule as assets/private: keep the folders, never commit the art.
+assets/background/**
+assets/characters/**
+assets/enemies/**
+assets/platformer_props/**
+!assets/background/**/
+!assets/characters/**/
+!assets/enemies/**/
+!assets/platformer_props/**/
+!**/.gitkeep
+
 # OS / editor cruft
 Thumbs.db
 .DS_Store

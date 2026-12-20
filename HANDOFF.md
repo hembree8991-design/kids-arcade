@@ -3,27 +3,38 @@
 > **Rule:** After every work session, update this file (latest session at the top) and `git push origin main`.
 
 ## Current Project State
-- **Status:** Full scaffold complete and playable (placeholder art everywhere — no custom sprites yet).
+- **Status:** Scaffold complete and playable. **Canopy Dash (Savanna 1-1) now uses real custom art**: parallax savanna panoramas, chroma-keyed Chris/Martin sprite sheets (run/jump/fall/crouch), beetle + meerkat enemy sheets, grass tiles, vine crates, thorn bushes. Other worlds still placeholder.
 - **Repo:** https://github.com/hembree8991-design/kids-arcade (private), branch `main`.
 - **Run it:** double-click `start-arcade.bat` → http://localhost:8000
+- **Working copy:** `C:\Users\hembr\OneDrive\Documents\kids-arcade` (has the art). An older duplicate exists at `C:\Users\hembr\kids-arcade` — do not edit that one.
 
 ### What Exists
 - Navigation shell: hub → 3 world maps → game overlays, pause menu, parent settings (hold-lock gate, export/import), multiplayer hero select.
-- Core systems: `input.js` (gamepad/kb/mouse, remappable), `sprites.js` (per-asset private→placeholder fallback), `audio.js` (synth + speechSynthesis fallbacks, ripped-clip loader ready), `store.js` (versioned localStorage + JSON snapshots).
-- 14 mini-game stubs: Dora (4), Kratts (5 + Canopy Dash platformer w/ top-bottom split-screen + 3 ASCII levels), MSB (4 zone missions, gated Liz's Lab Challenges, dodge, sticker lab, bounce).
-- Levels: `levels/level-{1,2,3}.json` (100×10 ASCII grids, regenerated via `tools/gen-levels.js`).
+- Core systems: `input.js` (gamepad/kb/mouse, remappable), `sprites.js` (**sprite-sheet frames + green-screen chroma-key with edge de-spill/fringe erosion, per-asset fallback**), `audio.js`, `store.js`.
+- 14 mini-game stubs: Dora (4), Kratts (5 + Canopy Dash w/ split-screen + 3 ASCII levels), MSB (4 zone missions, gated labs, dodge, sticker lab, bounce).
+- Canopy Dash Savanna 1-1 art wiring: `assets/background/platformer/savannah/1-3.jpeg` (mirror-tiled parallax @0.35), `assets/characters/kris_martin/*.jpeg` (heroes), `assets/enemies/*.jpeg` (beetle/meerkat), `assets/platformer_props/savannah_props/*.jpeg` (tiles/crates/thorns). Frame rects in `SPRITE_MANIFEST` are measured, not guessed.
+- Custom art dirs (`assets/background|characters|enemies|platformer_props`) are gitignored like `assets/private/` — art stays local, placeholders cover other machines.
+- Physics: coyote time, jump buffering, variable jump height, stomp→squash frames, solid crates.
 
 ### Known Gaps / Next Up
-1. Canopy Dash physics polish: coyote time, jump buffering, variable jump height, stomp feel, midpoint beacon checkpoints.
-2. Zach Sky Fortress boss (Easy 3-hit OFF Switch / Hard 3-phase).
-3. Controller focus-ring navigation for menus + all mini-games (currently mouse-first).
-4. Dora auto-assist (highlight after 2 wrong taps), tap+drag parity, ≥120px targets audit.
-5. Per-asset sprite loading is stubbed — drop real PNGs into `assets/private/...` matching `SPRITE_MANIFEST` ids.
-6. Split-screen cameras share one level load; two-player handoff/Rescue Bubble needs real partner drift logic.
+1. Caverns/Fortress levels (2, 3) still flat-color + placeholder — needs its own art pass or prop-sheet repurposing.
+2. Crate breaking/supply-crate pickup logic (crates are solid but inert); warp tree `P` not rendered/usable yet.
+3. Zach Sky Fortress boss (Easy 3-hit OFF Switch / Hard 3-phase).
+4. Split-screen cameras; two-player Rescue Bubble partner drift.
+5. Meerkat enemies only appear in non-savanna themes (level 2/3) — currently invisible since those levels are placeholder.
+6. Chroma-key frames could be auto-trimmed per-frame for tighter sprite boxes; hero draw size (42×48) may want tuning vs 40px tiles.
 
 ---
 
 ## Session Log
+
+### 2026-12-20 — Session 2 (custom art integration for Canopy Dash)
+- Switched working copy to the OneDrive folder (user's art lives there); same remote/branch.
+- `js/sprites.js` rewritten: sheet support with 3 spec forms (even N-cell division, explicit per-frame rects, static), green-screen chroma key tuned to the actual sheets (pure-green bg ~rgb(10,252,0), strict thresholds so Chris's olive vest survives), edge de-spill + 2-pass fringe erosion. Fixed critical bug: `frameRegion` read sheet dims from the manifest entry instead of the cache → all frames were sub-pixel no-ops; sheet canvas now attached to manifest entry at load.
+- Frame rects measured programmatically from pixel content (Python), not eyeballed: Chris run 8 cells + jump/fall/crouch, Martin likewise, beetle 5 walk + stomp, meerkat 7-frame cycle, thorn 4 variants, crate intact/shake/broken, grass tile.
+- `js/games-kratts.js` Canopy Dash: mirror-tiled parallax savanna background, animated hero (run/jump/fall/idle + facing flip), animated beetle walk + squashed stomp frame, grass-tile ground + thorn-bush decor, vine crates (now solid), coyote time + jump buffer + variable jump.
+- Verified in browser: tiles/heroes/enemies/crates/bushes all render; jump/pit/damage/camera/parallax all working.
+- `.gitignore`: new art dirs ignored with `.gitkeep` structure preserved.
 
 ### 2026-12-20 — Session 1 (initial setup + full scaffold)
 - Created repo from scratch, git init on `main`, initial commit with folder skeleton + `.gitignore` (private assets ignored, `.gitkeep` dirs preserved) + `start-arcade.bat`.
