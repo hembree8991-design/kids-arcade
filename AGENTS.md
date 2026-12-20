@@ -151,3 +151,12 @@ kids-arcade/
         │   └── minigames/
         └── msb/
 ```
+
+---
+
+## 9. Session Handoff Protocol (always do this)
+- **`HANDOFF.md` is the living project handoff.** After every work session:
+  1. Update `HANDOFF.md` - refresh the "Current Project State" section and add a new dated entry at the top of the "Session Log" (what was done, what's next).
+  2. Commit all work with a clear message.
+  3. **Always push to the `main` branch** (`git push origin main`). No feature-branch workflow unless the user explicitly asks for one.
+- Never commit anything under `assets/private/` (gitignored by design).
