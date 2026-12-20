@@ -1,0 +1,374 @@
+/* ===== games-kratts.js — Tortuga HQ bite-sized rounds + Canopy Dash platformer stub ===== */
+(function () {
+  function canvasPos(canvas, mouse) {
+    const r = canvas.getBoundingClientRect();
+    return { x: (mouse.x - r.left) * (canvas.width / r.width), y: (mouse.y - r.top) * (canvas.height / r.height) };
+  }
+
+  /* ---------- 1. Habitat Rescue (Learning) ---------- */
+  registerGame({
+    id: 'kratts_habitat', title: 'Habitat Rescue', world: 'kratts', icon: '🦁', tag: 'Learning',
+    create(canvas, api) {
+      const animals = ['🦁', '🐧', '🐬', '🦜', '🐻‍❄️'];
+      const homes = [{ n: 'Savanna', ok: ['🦁', '🐻‍❄️'], c: '#e9c46a' }, { n: 'Arctic', ok: ['🐧', '🐻‍❄️'], c: '#caf0f8' }, { n: 'Ocean', ok: ['🐬'], c: '#48cae4' }, { n: 'Rainforest', ok: ['🦜'], c: '#90be6d' }];
+      let dragged = null, placed = 0, score = 0, done = false;
+      const slots = animals.map((a, i) => ({ a, x: 120 + i * 170, y: 120, home: null }));
+
+      return {
+        get score() { return score; }, get stars() { return 3; }, get done() { return done; },
+        update(dt, frame) {
+          const p = canvasPos(canvas, frame.mouse);
+          if (frame.mouse.justPressed) {
+            dragged = slots.find(s => !s.home && Math.hypot(s.x - p.x, s.y - p.y) < 50) || null;
+          }
+          if (dragged) { dragged.x = p.x; dragged.y = p.y; }
+          if (dragged && frame.mouse.justReleased) {
+            const home = homes.find((h, i) => p.x > 40 + i * 230 && p.x < 250 + i * 230 && p.y > 380);
+            if (home && home.ok.includes(dragged.a)) { dragged.home = true; placed++; score += 20; ArcadeAudio.synth('correct'); api.hud(`Rescued: ${placed}/5`); }
+            else { dragged.x = slots.find(s => s === dragged) ? animals.indexOf(dragged.a) : 0; ArcadeAudio.synth('wrong'); dragged.x = 120 + animals.indexOf(dragged.a) * 170; dragged.y = 120; }
+            dragged = null;
+            if (placed >= 5) { done = true; api.end(score, 3); }
+          }
+        },
+        render(ctx) {
+          ctx.fillStyle = '#1b4332'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = '#fff'; ctx.font = 'bold 32px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('Drag each animal to its home!', 480, 55);
+          homes.forEach((h, i) => {
+            ctx.fillStyle = h.c; ctx.fillRect(40 + i * 230, 380, 210, 120);
+            ctx.fillStyle = '#000'; ctx.font = 'bold 22px sans-serif'; ctx.fillText(h.n, 145 + i * 230, 450);
+          });
+          slots.forEach(s => { if (!s.home) { ctx.font = '54px sans-serif'; ctx.fillText(s.a, s.x, s.y + 18); } });
+        },
+        destroy() {},
+      };
+    },
+  });
+
+  /* ---------- 2. Creature Math Feeding (Learning) ---------- */
+  registerGame({
+    id: 'kratts_math', title: 'Creature Math Feeding', world: 'kratts', icon: '➗', tag: 'Learning',
+    create(canvas, api) {
+      let q = 0, score = 0, done = false;
+      const problems = [];
+      for (let i = 0; i < 5; i++) {
+        const a = 1 + Math.floor(Math.random() * 9), b = 1 + Math.floor(Math.random() * (10 - a));
+        const add = Math.random() < 0.5;
+        problems.push({ text: add ? `${a} + ${b} = ?` : `${a + b} − ${a} = ?`, answer: add ? a + b : b, choices: shuffle([add ? a + b : b, 1 + Math.floor(Math.random() * 10), 1 + Math.floor(Math.random() * 10)]) });
+      }
+      return {
+        get score() { return score; }, get stars() { return 3; }, get done() { return done; },
+        update(dt, frame) {
+          if (!frame.mouse.justPressed) return;
+          const p = canvasPos(canvas, frame.mouse);
+          const prob = problems[q];
+          const idx = prob.choices.findIndex((c, i) => p.x > 220 + i * 180 && p.x < 380 + i * 180 && p.y > 380 && p.y < 460);
+          if (idx < 0) return;
+          if (prob.choices[idx] === prob.answer) { q++; score += 20; ArcadeAudio.synth('correct'); api.hud(`Fed: ${q}/5`); if (q >= 5) { done = true; api.end(score, 3); } }
+          else ArcadeAudio.synth('wrong');
+        },
+        render(ctx) {
+          ctx.fillStyle = '#2d6a4f'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+          const prob = problems[Math.min(q, 4)];
+          ctx.fillStyle = '#fff'; ctx.font = 'bold 64px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(prob.text, 480, 200);
+          ctx.font = '80px sans-serif'; ctx.fillText('🦖', 480, 320);
+          prob.choices.forEach((c, i) => {
+            ctx.fillStyle = '#ffd60a'; ctx.fillRect(220 + i * 180, 380, 160, 80);
+            ctx.fillStyle = '#000'; ctx.font = 'bold 40px sans-serif'; ctx.fillText(String(c), 300 + i * 180, 435);
+          });
+        },
+        destroy() {},
+      };
+      function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return [...new Set(a)].length >= 3 ? a : [a[0], a[1], a[2], 7]; }
+    },
+  });
+
+  /* ---------- 3. Rhino Charge (Non-Learning, 60s runner) ---------- */
+  registerGame({
+    id: 'kratts_rhino', title: 'Rhino Charge', world: 'kratts', icon: '🦏', tag: 'Fun',
+    canvasW: 960, canvasH: 400,
+    create(canvas, api) {
+      let rhino = { y: 300, vy: 0 }, obstacles = [], crates = [], t = 0, timeLeft = 60, score = 0, done = false, spawnIn = 0;
+      const keys = Input.state.keysDown;
+
+      return {
+        get score() { return score; }, get stars() { return score > 400 ? 3 : score > 200 ? 2 : 1; }, get done() { return done; },
+        update(dt, frame) {
+          t += dt; timeLeft -= dt / 1000;
+          if (timeLeft <= 0) { done = true; api.end(score, score > 200 ? 3 : 2); return; }
+          api.hud(`⏱ ${Math.ceil(timeLeft)}s  ★${score}`);
+          // jump: A / space / tap
+          if ((frame.jumpJustPressed || frame.mouse.justPressed) && rhino.y >= 300) { rhino.vy = -13; ArcadeAudio.synth('jump'); }
+          rhino.vy += 0.7; rhino.y = Math.min(300, rhino.y + rhino.vy);
+          // spawn
+          spawnIn -= dt;
+          if (spawnIn <= 0) { spawnIn = 700 + Math.random() * 900; obstacles.push({ x: 980, y: 300 + (Math.random() < 0.5 ? 0 : -60), kind: Math.random() < 0.6 ? 'crate' : 'rock' }); }
+          obstacles.forEach(o => o.x -= 6);
+          // collisions (smash crates w/ action or stomp from above; mercy bounce)
+          obstacles = obstacles.filter(o => {
+            if (Math.abs(o.x - 140) < 40 && Math.abs(o.y - rhino.y) < 55) {
+              if (o.kind === 'crate' && (frame.action || rhino.vy > 0)) { score += 15; ArcadeAudio.synth('smash'); return false; }
+              if (rhino.vy > 0 && rhino.y < o.y - 20) { score += 15; rhino.vy = -10; ArcadeAudio.synth('pop'); return false; } // mercy bounce
+              score = Math.max(0, score - 5); rhino.vy = -8; rhino.y -= 10; ArcadeAudio.synth('wrong'); return false;
+            }
+            return o.x > -60;
+          });
+          if (t % 300 < dt) score += 5; // distance points
+        },
+        render(ctx) {
+          ctx.fillStyle = '#e9c46a'; ctx.fillRect(0, 0, canvas.width, 360);
+          ctx.fillStyle = '#b58a4f'; ctx.fillRect(0, 360, canvas.width, 40);
+          Sprites.draw(ctx, 'enemy_beetle', 100, rhino.y - 40, 90, 80);
+          obstacles.forEach(o => {
+            ctx.font = '48px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(o.kind === 'crate' ? '📦' : '🪨', o.x, o.y + 16);
+          });
+          ctx.fillStyle = '#000'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'left';
+          ctx.fillText('Jump: A/Space   Smash: X', 20, 40);
+        },
+        destroy() {},
+      };
+    },
+  });
+
+  /* ---------- 4. Archerfish Bug Rush (Non-Learning, 45s shooter) ---------- */
+  registerGame({
+    id: 'kratts_archer', title: 'Archerfish Bug Rush', world: 'kratts', icon: '🐟', tag: 'Fun',
+    canvasW: 960, canvasH: 480,
+    create(canvas, api) {
+      let bugs = [], score = 0, combo = 0, timeLeft = 45, done = false, spawnIn = 0;
+      return {
+        get score() { return score; }, get stars() { return score > 300 ? 3 : score > 150 ? 2 : 1; }, get done() { return done; },
+        update(dt, frame) {
+          timeLeft -= dt / 1000;
+          if (timeLeft <= 0) { done = true; api.end(score, score > 150 ? 3 : 2); return; }
+          api.hud(`⏱ ${Math.ceil(timeLeft)}s  ★${score}  x${combo}`);
+          spawnIn -= dt;
+          if (spawnIn <= 0) { spawnIn = 500 + Math.random() * 500; bugs.push({ x: 60 + Math.random() * 840, y: -30, v: 1 + Math.random() * 1.5, golden: Math.random() < 0.1 }); }
+          bugs.forEach(b => b.y += b.v);
+          bugs = bugs.filter(b => b.y < 510);
+          if (frame.actionJustPressed || frame.mouse.justPressed) {
+            const p = canvasPos(canvas, frame.mouse);
+            const b = bugs.find(b => Math.hypot(b.x - p.x, b.y - p.y) < 40);
+            if (b) { combo++; score += (b.golden ? 50 : 10) * Math.min(5, combo); ArcadeAudio.synth(b.golden ? 'win' : 'pop'); bugs = bugs.filter(x => x !== b); }
+            else { combo = 0; ArcadeAudio.synth('wrong'); }
+          }
+        },
+        render(ctx) {
+          const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
+          g.addColorStop(0, '#90e0ef'); g.addColorStop(1, '#0077b6');
+          ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height);
+          bugs.forEach(b => { ctx.font = `${b.golden ? 52 : 40}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(b.golden ? '🪲✨' : '🪲', b.x, b.y); });
+          Sprites.draw(ctx, 'player_lucas', 430, 400, 100, 70);
+        },
+        destroy() {},
+      };
+    },
+  });
+
+  /* ---------- 5. Tortuga Claw Crane (Non-Learning, 5 grabs) ---------- */
+  registerGame({
+    id: 'kratts_claw', title: 'Tortuga Claw Crane', world: 'kratts', icon: '🕹️', tag: 'Fun',
+    canvasW: 720, canvasH: 540,
+    create(canvas, api) {
+      const prizes = [{ e: '💿', x: 0 }, { e: '🧸', x: 0 }, { e: '🫐', x: 0 }, { e: '💿', x: 0 }, { e: '🧸', x: 0 }].map(p => ({ ...p, x: 120 + Math.random() * 480, got: false }));
+      let claw = { x: 360, phase: 'move', dropY: 60, grabbing: null }, grabs = 0, score = 0, done = false;
+
+      return {
+        get score() { return score; }, get stars() { return score >= 4 ? 3 : score >= 2 ? 2 : 1; }, get done() { return done; },
+        update(dt, frame) {
+          api.hud(`Grabs: ${grabs}/5  ★${score}`);
+          if (claw.phase === 'move') {
+            claw.x += frame.moveX * 6 || (frame.mouse.justPressed ? 0 : 0);
+            if (frame.mouse.x) { const p = canvasPos(canvas, frame.mouse); claw.x += (p.x - claw.x) * 0.06; }
+            if (frame.confirmJustPressed || frame.mouse.justPressed) claw.phase = 'drop';
+          } else if (claw.phase === 'drop') {
+            claw.dropY += 8;
+            const hit = prizes.find(p => !p.got && Math.abs(p.x - claw.x) < 34 && Math.abs(440 - claw.dropY) < 34);
+            const miss = claw.dropY > 460;
+            if (hit || miss) {
+              if (hit) { hit.got = true; score++; ArcadeAudio.synth('correct'); } else ArcadeAudio.synth('wrong');
+              claw.phase = 'lift';
+            }
+          } else { // lift
+            claw.dropY -= 10;
+            if (claw.dropY <= 60) { grabs++; claw.dropY = 60; claw.phase = 'move'; if (grabs >= 5) { done = true; api.end(score, score >= 2 ? 3 : 1); } }
+          }
+        },
+        render(ctx) {
+          ctx.fillStyle = '#212121'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.strokeStyle = '#666'; ctx.strokeRect(60, 40, 600, 460);
+          // claw
+          ctx.fillStyle = '#ccc'; ctx.fillRect(claw.x - 4, 40, 8, claw.dropY - 40);
+          ctx.fillStyle = '#f00'; ctx.beginPath(); ctx.moveTo(claw.x - 24, claw.dropY); ctx.lineTo(claw.x, claw.dropY + 26); ctx.lineTo(claw.x + 24, claw.dropY); ctx.closePath(); ctx.fill();
+          prizes.forEach(p => { if (!p.got) { ctx.font = '44px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(p.e, p.x, 455); } });
+          ctx.fillStyle = '#fff'; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('Move: mouse/stick — Drop: A / click', 360, 528);
+        },
+        destroy() {},
+      };
+    },
+  });
+
+  /* ---------- 6. Canopy Dash (Mario-style platformer stub) ---------- */
+  registerGame({
+    id: 'canopy_dash', title: 'Canopy Dash', world: 'kratts', icon: '🌴', tag: 'Platformer',
+    canvasW: 960, canvasH: 552,
+    create(canvas, api) {
+      const TILE = 40, VIEW_H = 270, VIEW_W = 24;
+      const twoPlayer = !!(api.opts.twoPlayer);
+      let rows = [], W = 0, H = 0, levelName = '', done = false, score = 0, cleared = false;
+
+      const settings = api.settings || Store.getSettings();
+      const players = [makePlayer(api.opts.level ? 'lucas' : (api.mp.p1 || 'lucas'), 0)];
+      if (twoPlayer) players.push(makePlayer(api.mp.p2 || 'daughter', 1));
+
+      function makePlayer(hero, slot) {
+        return { hero, slot, x: 80, y: 200, vx: 0, vy: 0, w: 30, h: 36, onGround: false, facing: 1, hearts: settings.threeLives ? 3 : 2, inv: 0, inBubble: false, camX: 0, camY: 0 };
+      }
+
+      const levelPath = `levels/${api.opts.level || 'level-1'}.json`;
+      const enemies = [];
+      let loaded = false;
+
+      fetch(levelPath).then(r => r.json()).then(lvl => {
+        rows = lvl.rows; W = lvl.width; H = lvl.height; levelName = lvl.name;
+        rows.forEach((row, ry) => [...row].forEach((ch, rx) => {
+          if (ch === 'E') enemies.push({ x: rx * TILE, y: ry * TILE, w: 34, h: 30, vx: -1, dead: false, ox: rx * TILE });
+          if (ch === 'F') api.hud(''); // goal exists
+        }));
+        players.forEach(p => { p.x = (lvl.spawn.x) * TILE; p.y = (lvl.spawn.y - 1) * TILE; });
+        loaded = true;
+      });
+
+      function solidAt(px, py) {
+        const rx = Math.floor(px / TILE), ry = Math.floor(py / TILE);
+        if (rx < 0 || rx >= W || ry < 0 || ry >= H) return ry >= H; // sides open? treat floor as solid below
+        return rows[ry][rx] === 'G';
+      }
+
+      function movePlayer(p, dt, frame) {
+        // P1: pad0 / WASD; P2: arrows+Enter via raw keys
+        const k = Input.state.keysDown;
+        let mx = 0, jump = false;
+        if (p.slot === 0) {
+          mx = frame.moveX || ((k.has('KeyA') ? -1 : 0) + (k.has('KeyD') ? 1 : 0));
+          jump = frame.jumpJustPressed || k.has('Space');
+        } else {
+          mx = (k.has('ArrowLeft') ? -1 : 0) + (k.has('ArrowRight') ? 1 : 0);
+          jump = k.has('Enter') || k.has('Slash');
+        }
+        p.vx = mx * 4;
+        if (mx !== 0) p.facing = mx > 0 ? 1 : -1;
+        if (jump && p.onGround) { p.vy = -12.5; ArcadeAudio.synth('jump'); }
+        p.vy = Math.min(16, p.vy + 0.55);
+
+        // horizontal
+        p.x += p.vx;
+        if (solidAt(p.x + (p.vx > 0 ? p.w : 0), p.y + 4) || solidAt(p.x + (p.vx > 0 ? p.w : 0), p.y + p.h - 4)) {
+          p.x = p.vx > 0 ? Math.floor((p.x + p.w) / TILE) * TILE - p.w - 1 : (Math.floor(p.x / TILE) + 1) * TILE + 1;
+          p.vx = 0;
+        }
+        // vertical
+        p.y += p.vy;
+        p.onGround = false;
+        if (p.vy > 0 && (solidAt(p.x + 4, p.y + p.h) || solidAt(p.x + p.w - 4, p.y + p.h))) {
+          p.y = Math.floor((p.y + p.h) / TILE) * TILE - p.h; p.vy = 0; p.onGround = true;
+        }
+        if (p.inv > 0) p.inv -= dt;
+
+        // pit -> rescue bubble (or lose heart in 3-lives mode)
+        if (p.y > H * TILE + 100) {
+          if (settings.threeLives) { p.hearts--; if (p.hearts <= 0) { p.x = 80; p.y = 200; p.hearts = 2; } else respawn(p); }
+          else { p.inBubble = true; p.x = Math.max(80, p.x - 200); p.y = 120; } // drift toward partner (stub)
+        }
+        if (p.inBubble && Math.hypot(p.x - (players[1 - p.slot] || p).x, p.y - players[0].y) < 50) { p.inBubble = false; p.inv = 1500; ArcadeAudio.synth('pop'); }
+
+        // enemies: stomp or hurt
+        enemies.forEach(e => {
+          if (e.dead || p.inv > 0) return;
+          if (Math.abs(e.x + e.w / 2 - (p.x + p.w / 2)) < 34 && Math.abs(e.y + e.h / 2 - (p.y + p.h / 2)) < 34) {
+            if (p.vy > 0 && p.y + p.h < e.y + e.h / 2) { e.dead = true; p.vy = -9; score += 25; ArcadeAudio.synth('smash'); }
+            else { p.hearts--; p.inv = 1500; p.vy = -8; ArcadeAudio.synth('wrong'); if (p.hearts <= 0) respawn(p); }
+          }
+        });
+
+        // goal flag
+        const goal = findGoal();
+        if (goal && Math.abs(goal.x - p.x) < TILE && !cleared) {
+          cleared = true; score += 100; ArcadeAudio.synth('win');
+          setTimeout(() => { done = true; api.end(score, 3); }, 800);
+        }
+        // camera
+        p.camX = Math.max(0, Math.min(W * TILE - VIEW_W * TILE, p.x - VIEW_W * TILE / 2));
+        p.camY = Math.max(0, Math.min(H * TILE - VIEW_H, p.y - VIEW_H / 2));
+      }
+
+      function respawn(p) { p.x = 80; p.y = 200; p.vy = 0; p.hearts = settings.threeLives ? p.hearts : 2; p.inv = 1500; }
+      function findGoal() {
+        for (let ry = 0; ry < H; ry++) for (let rx = 0; rx < W; rx++) if (rows[ry] && rows[ry][rx] === 'F') return { x: rx * TILE, y: ry * TILE };
+        return null;
+      }
+
+      function renderViewport(ctx, p, oy, label) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(0, oy, canvas.width, VIEW_H); ctx.clip();
+        // sky
+        const sky = { savanna: '#ffd166', caverns: '#2d6a4f', fortress: '#5e548e' };
+        ctx.fillStyle = sky[levelName.includes('Savanna') ? 'savanna' : levelName.includes('Cavern') ? 'caverns' : 'fortress'] || '#8ecae6';
+        ctx.fillRect(0, oy, canvas.width, VIEW_H);
+        ctx.translate(-p.camX, oy - p.camY);
+        // tiles in view
+        const x0 = Math.max(0, Math.floor(p.camX / TILE)), x1 = Math.min(W, x0 + VIEW_W + 1);
+        for (let ry = 0; ry < H; ry++) for (let rx = x0; rx < x1; rx++) {
+          const ch = rows[ry][rx];
+          if (ch === 'G') { ctx.fillStyle = '#7f5539'; ctx.fillRect(rx * TILE, ry * TILE, TILE, TILE); ctx.fillStyle = '#9ef01a'; ctx.fillRect(rx * TILE, ry * TILE, TILE, 8); }
+          else if (ch === 'E') { }
+          else if (ch === 'F') Sprites.draw(ctx, 'goal_flag', rx * TILE, ry * TILE - 10, TILE, TILE + 10);
+          else if (ch === 'B') Sprites.draw(ctx, 'aviva_beacon', rx * TILE, ry * TILE, TILE, TILE);
+          else if (ch === '?') Sprites.draw(ctx, 'crate_supply', rx * TILE, ry * TILE, TILE, TILE);
+          else if (ch === '#') Sprites.draw(ctx, 'crate_break', rx * TILE, ry * TILE, TILE, TILE);
+        }
+        enemies.forEach(e => { if (!e.dead) Sprites.draw(ctx, 'enemy_beetle', e.x, e.y, e.w, e.h); });
+        players.forEach(pl => {
+          if (pl.inv > 0 && Math.floor(pl.inv / 100) % 2) return; // blink
+          if (pl.inBubble) { ctx.strokeStyle = '#ade8f4'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(pl.x + 15, pl.y + 18, 30, 0, Math.PI * 2); ctx.stroke(); }
+          Sprites.draw(ctx, pl.hero === 'lucas' ? 'player_lucas' : 'player_daughter', pl.x, pl.y, pl.w, pl.h, pl.facing > 0);
+        });
+        ctx.restore();
+        // HUD per viewport
+        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(6, oy + 6, 150, 28);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText(`${label} ${'❤️'.repeat(Math.max(0, p.hearts))}`, 12, oy + 26);
+      }
+
+      let bugTimer = 0;
+      return {
+        get score() { return score; }, get stars() { return cleared ? 3 : 1; }, get done() { return done; },
+        update(dt, frame) {
+          if (!loaded) return;
+          // enemy patrol
+          enemies.forEach(e => {
+            if (e.dead) return;
+            e.x += e.vx;
+            if (Math.abs(e.x - e.ox) > 80 || solidAt(e.x + (e.vx > 0 ? e.w : 0), e.y + e.h / 2)) e.vx *= -1;
+          });
+          players.forEach(p => movePlayer(p, dt, frame));
+          api.hud(`${levelName}  ★${score}${twoPlayer ? '' : '   A: jump'}`);
+        },
+        render(ctx) {
+          if (!loaded) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = '#fff'; ctx.font = '24px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Loading level…', 480, 270); return; }
+          if (twoPlayer) {
+            renderViewport(ctx, players[0], 0, 'P1');
+            renderViewport(ctx, players[1], VIEW_H + 12, 'P2');
+            ctx.fillStyle = '#000'; ctx.fillRect(0, VIEW_H, canvas.width, 12);
+          } else {
+            renderViewport(ctx, players[0], (canvas.height - VIEW_H) / 2, 'P1');
+          }
+        },
+        destroy() {},
+      };
+    },
+  });
+})();

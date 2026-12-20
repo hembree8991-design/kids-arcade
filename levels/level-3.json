@@ -1,0 +1,37 @@
+{
+  "id": "level-3",
+  "name": "Zach Sky Fortress",
+  "world": "kratts",
+  "theme": "fortress",
+  "boss": true,
+  "tile": 40,
+  "spawn": {
+    "x": 2,
+    "y": 7
+  },
+  "hint": "Hit the OFF Switch to shut down Zach Varmitech!",
+  "rows": [
+    "....................................................................................................",
+    "....................................................................................................",
+    "....................................................................................................",
+    ".......................................................E........................E...................",
+    "..................................................GGGGG.....GGGGG.....GGGGG.........................",
+    "....................................................................................................",
+    "..........................GGGGG...GGGGG...GGGGG.....................................................",
+    "...............?#.....B..........................................E.............................F....",
+    "GGGGGGGGGGGGGGGGGGGGG...GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+    "GGGGGGGGGGGGGGGGGGGGG...GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG"
+  ],
+  "width": 100,
+  "height": 10,
+  "legend": {
+    "G": "ground",
+    "#": "breakable crate",
+    "?": "supply crate",
+    "P": "warp tree",
+    "E": "enemy",
+    "B": "Aviva beacon",
+    "F": "goal / OFF switch",
+    ".": "sky"
+  }
+}

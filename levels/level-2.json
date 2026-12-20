@@ -1,0 +1,36 @@
+{
+  "id": "level-2",
+  "name": "Canopy Caverns 1-2",
+  "world": "kratts",
+  "theme": "caverns",
+  "tile": 40,
+  "spawn": {
+    "x": 2,
+    "y": 7
+  },
+  "hint": "Climb the glowing roots — watch out for spore vents!",
+  "rows": [
+    "....................................................................................................",
+    "....................................................................................................",
+    "..............................................GGG............?......................................",
+    ".........................GGGG..............E................GGGG.....................##.............",
+    ".........................................GGGG.......................................GGGGG...........",
+    "........GGGG........GGGG................B.............GGGG........GGGG..............................",
+    "....................................GGGG......................................GGGG..................",
+    ".....................#?....E...P.....#.......E...................E..........................E....F..",
+    "GGGGGGGGGGGGGGG...GGGGGGGGGGGGG...GGGGGGGGGGGGGGG...GGGGGGGGGGGGGGGGGGG...GGGGGGGGGGGGGGGGGGGGGGGGGG",
+    "GGGGGGGGGGGGGGG...GGGGGGGGGGGGG...GGGGGGGGGGGGGGG...GGGGGGGGGGGGGGGGGGG...GGGGGGGGGGGGGGGGGGGGGGGGGG"
+  ],
+  "width": 100,
+  "height": 10,
+  "legend": {
+    "G": "ground",
+    "#": "breakable crate",
+    "?": "supply crate",
+    "P": "warp tree",
+    "E": "enemy",
+    "B": "Aviva beacon",
+    "F": "goal / OFF switch",
+    ".": "sky"
+  }
+}

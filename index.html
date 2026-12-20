@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kids Arcade</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="app" data-theme="hub" data-screen="hub">
+
+    <!-- HUB -->
+    <section id="hub" class="screen active">
+      <button id="switch-kid" class="corner-btn" title="Switch Kid">🔁 Switch Kid</button>
+      <button id="parent-settings-btn" class="corner-btn lock" title="Parent Settings (hold 1.5s)">🔒<span class="lock-ring"></span></button>
+      <h1 class="app-title">KIDS ARCADE</h1>
+      <div class="hub-cards">
+        <button class="kid-card" data-kid="dora" data-goto="dora-map">
+          <canvas class="card-portrait" width="160" height="160" data-sprite="hub_dora"></canvas>
+          <span class="kid-name">Dora World</span>
+          <span class="kid-age">Age 2.5</span>
+        </button>
+        <button class="kid-card" data-kid="lucas" data-goto="kratts-map">
+          <canvas class="card-portrait" width="160" height="160" data-sprite="hub_lucas"></canvas>
+          <span class="kid-name">Wild Kratts World</span>
+          <span class="kid-age">Age 5</span>
+        </button>
+        <button class="kid-card" data-kid="daughter" data-goto="msb-map">
+          <canvas class="card-portrait" width="160" height="160" data-sprite="hub_daughter"></canvas>
+          <span class="kid-name">Magic School Bus World</span>
+          <span class="kid-age">Age 8</span>
+        </button>
+      </div>
+      <button id="multiplayer-btn" class="big-btn multiplayer">🎮 MULTIPLAYER — Canopy Dash</button>
+    </section>
+
+    <!-- KID SELECT (profile picker) -->
+    <section id="kid-select" class="screen">
+      <h2>Who's playing?</h2>
+      <div class="hub-cards">
+        <button class="kid-card" data-kid="dora">
+          <canvas class="card-portrait" width="160" height="160" data-sprite="hub_dora"></canvas>
+          <span class="kid-name">Dora</span>
+        </button>
+        <button class="kid-card" data-kid="lucas">
+          <canvas class="card-portrait" width="160" height="160" data-sprite="hub_lucas"></canvas>
+          <span class="kid-name">Lucas</span>
+        </button>
+        <button class="kid-card" data-kid="daughter">
+          <canvas class="card-portrait" width="160" height="160" data-sprite="hub_daughter"></canvas>
+          <span class="kid-name">Sister</span>
+        </button>
+      </div>
+      <button class="big-btn back-btn" data-goto="hub">⬅ Back</button>
+    </section>
+
+    <!-- MULTIPLAYER CHARACTER SELECT -->
+    <section id="mp-select" class="screen">
+      <h2>Choose Your Heroes!</h2>
+      <div class="mp-panels">
+        <div class="mp-panel" id="mp-p1">
+          <h3>Player 1</h3>
+          <div class="mp-choices">
+            <button class="mp-choice" data-hero="lucas" data-player="1">Lucas</button>
+            <button class="mp-choice" data-hero="daughter" data-player="1">Sister</button>
+          </div>
+          <div class="mp-locked">Ready!</div>
+        </div>
+        <div class="mp-panel" id="mp-p2">
+          <h3>Player 2</h3>
+          <div class="mp-choices">
+            <button class="mp-choice" data-hero="lucas" data-player="2">Lucas</button>
+            <button class="mp-choice" data-hero="daughter" data-player="2">Sister</button>
+          </div>
+          <div class="mp-locked">Ready!</div>
+        </div>
+      </div>
+      <button class="big-btn" id="mp-start">🚀 START!</button>
+      <button class="big-btn back-btn" data-goto="hub">⬅ Back</button>
+    </section>
+
+    <!-- WORLD MAPS -->
+    <section id="dora-map" class="screen world-map" data-world="dora">
+      <button class="big-btn back-btn" data-goto="hub">⬅ Hub</button>
+      <h2>Dora World</h2>
+      <div class="game-grid" data-world="dora"></div>
+    </section>
+
+    <section id="kratts-map" class="screen world-map" data-world="kratts">
+      <button class="big-btn back-btn" data-goto="hub">⬅ Hub</button>
+      <h2>Wild Kratts World</h2>
+      <div class="game-grid" data-world="kratts"></div>
+      <div class="level-select" id="kratts-levels">
+        <h3>Canopy Dash Levels</h3>
+        <div class="level-nodes"></div>
+      </div>
+    </section>
+
+    <section id="msb-map" class="screen world-map" data-world="msb">
+      <button class="big-btn back-btn" data-goto="hub">⬅ Hub</button>
+      <h2>Magic School Bus World</h2>
+      <div class="game-grid" data-world="msb"></div>
+    </section>
+
+    <!-- MINI-GAME OVERLAY -->
+    <section id="game-overlay" class="screen">
+      <div id="game-hud">
+        <button id="game-home-btn" class="big-btn home-btn">🏠 Map</button>
+        <span id="game-title"></span>
+        <span id="game-score"></span>
+      </div>
+      <div id="game-canvas-holder"></div>
+      <div id="game-end" class="hidden">
+        <h2 id="end-title">Great job!</h2>
+        <div id="end-stats"></div>
+        <button class="big-btn" id="end-again">🔁 Play Again</button>
+        <button class="big-btn back-btn" id="end-map">🏠 Back to Map</button>
+      </div>
+    </section>
+
+    <!-- PAUSE OVERLAY -->
+    <section id="pause-overlay" class="overlay hidden">
+      <div class="pause-menu">
+        <h2>Paused</h2>
+        <p id="pause-notice" class="hidden"></p>
+        <button class="big-btn" id="pause-resume">▶ Resume</button>
+        <button class="big-btn" id="pause-restart">🔁 Restart</button>
+        <button class="big-btn back-btn" id="pause-map">🏠 Back to Map</button>
+      </div>
+    </section>
+
+    <!-- PARENT SETTINGS MODAL -->
+    <section id="settings-overlay" class="overlay hidden">
+      <div class="settings-modal">
+        <h2>Parent Settings</h2>
+        <div class="settings-body">
+          <fieldset>
+            <legend>Save Backup</legend>
+            <button class="big-btn" id="settings-export">📤 Export Save (JSON)</button>
+            <button class="big-btn" id="settings-import">📥 Import Save</button>
+            <input type="file" id="settings-import-file" accept=".json" class="hidden">
+          </fieldset>
+          <fieldset>
+            <legend>Canopy Dash</legend>
+            <label><input type="checkbox" id="set-3lives"> 3-Lives Mode (off = Rescue Bubble)</label>
+            <label>Boss Difficulty:
+              <select id="set-boss">
+                <option value="easy" selected>Easy</option>
+                <option value="hard">Hard (3-phase)</option>
+              </select>
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>Audio</legend>
+            <label>SFX volume <input type="range" id="set-sfx" min="0" max="100" value="80"></label>
+            <label>Music volume <input type="range" id="set-music" min="0" max="100" value="50"></label>
+          </fieldset>
+          <fieldset>
+            <legend>Controller</legend>
+            <label>Stick deadzone <input type="range" id="set-deadzone" min="15" max="20" value="18"> <span id="set-deadzone-val">0.18</span></label>
+            <div id="controller-status">No controller connected</div>
+          </fieldset>
+        </div>
+        <button class="big-btn" id="settings-close">✅ Done</button>
+      </div>
+    </section>
+
+  </div>
+
+  <script src="js/store.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/games-dora.js"></script>
+  <script src="js/games-kratts.js"></script>
+  <script src="js/games-msb.js"></script>
+</body>
+</html>

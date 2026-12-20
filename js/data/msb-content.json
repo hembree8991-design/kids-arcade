@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "zones": [
+    {
+      "id": "solar",
+      "name": "Solar System",
+      "icon": "🪐",
+      "mission": {
+        "title": "Tour the Planets",
+        "stages": [
+          { "prompt": "Which planet is closest to the Sun?", "choices": ["Mercury", "Venus", "Mars"], "answer": 0 },
+          { "prompt": "Which planet is the RED planet?", "choices": ["Jupiter", "Mars", "Saturn"], "answer": 1 },
+          { "prompt": "Which is the BIGGEST planet?", "choices": ["Earth", "Neptune", "Jupiter"], "answer": 2 },
+          { "prompt": "What orbits the Sun?", "choices": ["The Moon", "The planets", "The stars"], "answer": 1 },
+          { "prompt": "Which planet has big rings?", "choices": ["Saturn", "Mercury", "Pluto"], "answer": 0 }
+        ]
+      },
+      "sequence": ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn"],
+      "quiz": [
+        { "q": "How long does Earth take to orbit the Sun?", "choices": ["1 day", "1 year", "1 month"], "answer": 1 },
+        { "q": "What is the Sun?", "choices": ["A planet", "A star", "A moon"], "answer": 1 },
+        { "q": "What is a rock that orbits a planet called?", "choices": ["A meteor", "A moon", "A comet"], "answer": 1 }
+      ]
+    },
+    {
+      "id": "body",
+      "name": "Human Body",
+      "icon": "❤️",
+      "mission": {
+        "title": "Inside the Human Body",
+        "stages": [
+          { "prompt": "What pumps your blood?", "choices": ["The brain", "The heart", "The stomach"], "answer": 1 },
+          { "prompt": "What do you breathe with?", "choices": ["Lungs", "Stomach", "Muscles"], "answer": 0 },
+          { "prompt": "What carries messages to your brain?", "choices": ["Bones", "The nerves", "Blood"], "answer": 1 },
+          { "prompt": "What breaks down your food?", "choices": ["The teeth and stomach", "The heart", "The lungs"], "answer": 0 },
+          { "prompt": "How many hearts do you have?", "choices": ["Two", "One", "Three"], "answer": 1 }
+        ]
+      },
+      "sequence": ["Mouth", "Stomach", "Intestines"],
+      "quiz": [
+        { "q": "What protects your brain?", "choices": ["The skull", "The ribs", "The spine"], "answer": 0 },
+        { "q": "What helps you move?", "choices": ["Muscles", "Blood", "Skin"], "answer": 0 },
+        { "q": "What is the biggest organ?", "choices": ["The heart", "The skin", "The liver"], "answer": 1 }
+      ]
+    },
+    {
+      "id": "ocean",
+      "name": "Ocean Floor",
+      "icon": "🐙",
+      "mission": {
+        "title": "Dive to the Ocean Floor",
+        "stages": [
+          { "prompt": "Which animal has 8 arms?", "choices": ["A dolphin", "An octopus", "A shark"], "answer": 1 },
+          { "prompt": "Fish breathe with...", "choices": ["Lungs", "Gills", "Skin"], "answer": 1 },
+          { "prompt": "What is BIGGEST ocean?", "choices": ["Atlantic", "Pacific", "Indian"], "answer": 1 },
+          { "prompt": "Coral is an animal or a rock?", "choices": ["An animal", "A rock", "A plant"], "answer": 0 },
+          { "prompt": "What is salt water called?", "choices": ["Fresh water", "Sea water", "Rain water"], "answer": 1 }
+        ]
+      },
+      "sequence": ["Sunlight", "Plankton", "Small fish", "Big fish"],
+      "quiz": [
+        { "q": "What do whales breathe?", "choices": ["Air", "Water", "Nothing"], "answer": 0 },
+        { "q": "Where does the Sun's light NOT reach?", "choices": ["The deep ocean floor", "The beach", "The surface"], "answer": 0 },
+        { "q": "A sea turtle is a...", "choices": ["Fish", "Reptile", "Mammal"], "answer": 1 }
+      ]
+    },
+    {
+      "id": "volcano",
+      "name": "Volcano",
+      "icon": "🌋",
+      "mission": {
+        "title": "Down the Volcano",
+        "stages": [
+          { "prompt": "What comes out of a volcano?", "choices": ["Lava", "Snow", "Sand"], "answer": 0 },
+          { "prompt": "Lava comes from...", "choices": ["The Moon", "Deep under the ground", "The ocean"], "answer": 1 },
+          { "prompt": "Hot melted rock underground is called...", "choices": ["Magma", "Jelly", "Clay"], "answer": 0 },
+          { "prompt": "When lava cools it becomes...", "choices": ["More lava", "Hard rock", "Water"], "answer": 1 },
+          { "prompt": "Where does magma come from?", "choices": ["Inside the Earth", "The clouds", "Rivers"], "answer": 0 }
+        ]
+      },
+      "sequence": ["Magma", "Volcano", "Lava", "New rock"],
+      "quiz": [
+        { "q": "Is lava hotter than a pizza oven?", "choices": ["Yes, way hotter", "No", "About the same"], "answer": 0 },
+        { "q": "What does a volcano warn people about?", "choices": ["An eruption", "A storm", "A flood"], "answer": 0 },
+        { "q": "Rock near a volcano can become...", "choices": ["Melting ice", "New rock", "Clouds"], "answer": 1 }
+      ]
+    }
+  ]
+}
