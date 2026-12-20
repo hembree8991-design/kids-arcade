@@ -12,7 +12,7 @@
 - Navigation shell: hub → 3 world maps → game overlays, pause menu, parent settings (hold-lock gate, export/import), multiplayer hero select.
 - Core systems: `input.js` (gamepad/kb/mouse, remappable), `sprites.js` (**sprite-sheet frames + green-screen chroma-key with edge de-spill/fringe erosion, per-asset fallback**), `audio.js`, `store.js`.
 - 14 mini-game stubs: Dora (4), Kratts (5 + Canopy Dash w/ split-screen + 3 ASCII levels), MSB (4 zone missions, gated labs, dodge, sticker lab, bounce).
-- Canopy Dash Savanna 1-1 art wiring: `assets/background/platformer/savannah/1-3.jpeg` (mirror-tiled parallax @0.35), `assets/characters/kris_martin/*.jpeg` (heroes), `assets/enemies/*.jpeg` (beetle/meerkat), `assets/platformer_props/savannah_props/*.jpeg` (tiles/crates/thorns). Frame rects in `SPRITE_MANIFEST` are measured, not guessed.
+- Canopy Dash Savanna 1-1 art wiring: `assets/background/platformer/savannah/1-3.jpeg` (mirror-tiled parallax @0.35, 1.6× zoomed), `assets/characters/kris_martin/*.jpeg` (heroes incl. ready-pose idle), `assets/enemies/*.jpeg` (beetle/meerkat), `assets/platformer_props/savannah_props/*.jpeg` (grass-cap + solid-dirt ground, crates, thorns). Frame rects in `SPRITE_MANIFEST` are measured, not guessed.
 - Custom art dirs (`assets/background|characters|enemies|platformer_props`) are gitignored like `assets/private/` — art stays local, placeholders cover other machines.
 - Physics: coyote time, jump buffering, variable jump height, stomp→squash frames, solid crates.
 
@@ -27,6 +27,13 @@
 ---
 
 ## Session Log
+
+### 2026-12-20 — Session 3 (art polish pass from playtest feedback)
+- **Background zoom:** savanna parallax drawn at 1.6× viewport height, bottom-anchored (crops sky) — scenery reads close instead of tiny/distant.
+- **Grounding fix:** discovered the grass "tile" art is actually a tapered island chunk — tiling it vertically left dark gaps between ground rows. New approach: ground cells filled with solid dirt (`#9c6b38` + edge shading), with the grass art drawn only as a `cap` strip (new manifest frame) on exposed ground tops, poking 8px above the surface line so feet sink into grass instead of hovering. Enemy/player sprites all bottom-anchored at hitbox bottom with foot-line-trimmed frame rects.
+- **Idle animation:** sheet has no true standing pose; located an unused feet-planted "ready/sneak" pose (sheet x≈0.673–0.761, rows 2 & 4) and made it the `idle` frame for both heroes, plus a gentle ±1.6px breathing bob (`idleT` timer in player state).
+- Also: enemy hitbox 42×40 (was 42×30) with bottom-anchored 40px sprite draw; ledge-probe flip logic fixed to test just below the feet; thorn bushes sit 2px lower to rest on tiles.
+- Verified in browser: zoomed bg, flush ground, grounded feet, ready-pose idle.
 
 ### 2026-12-20 — Session 2 (custom art integration for Canopy Dash)
 - Switched working copy to the OneDrive folder (user's art lives there); same remote/branch.

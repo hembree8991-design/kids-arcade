@@ -225,7 +225,7 @@
       if (twoPlayer) players.push(makePlayer(api.mp.p2 || 'daughter', 1));
 
       function makePlayer(hero, slot) {
-        return { hero, slot, x: 80, y: 200, vx: 0, vy: 0, w: 30, h: 36, onGround: false, facing: 1, hearts: settings.threeLives ? 3 : 2, inv: 0, inBubble: false, camX: 0, camY: 0, coyote: 0, jumpBuf: 0, animT: 0 };
+        return { hero, slot, x: 80, y: 200, vx: 0, vy: 0, w: 30, h: 36, onGround: false, facing: 1, hearts: settings.threeLives ? 3 : 2, inv: 0, inBubble: false, camX: 0, camY: 0, coyote: 0, jumpBuf: 0, animT: 0, idleT: 0 };
       }
 
       const levelPath = `levels/${api.opts.level || 'level-1'}.json`;
@@ -235,7 +235,7 @@
       fetch(levelPath).then(r => r.json()).then(lvl => {
         rows = lvl.rows; W = lvl.width; H = lvl.height; levelName = lvl.name;
         rows.forEach((row, ry) => [...row].forEach((ch, rx) => {
-          if (ch === 'E') enemies.push({ x: rx * TILE, y: ry * TILE, w: 42, h: 30, vx: -1, dead: false, squashed: false, squashT: 0, animT: 0, ox: rx * TILE, type: lvl.theme === 'savanna' ? 'savanna_beetle' : 'meerkat_scout' });
+          if (ch === 'E') enemies.push({ x: rx * TILE, y: ry * TILE, w: 42, h: 40, vx: -1, dead: false, squashed: false, squashT: 0, animT: 0, ox: rx * TILE, type: lvl.theme === 'savanna' ? 'savanna_beetle' : 'meerkat_scout' });
           if (ch === 'F') api.hud(''); // goal exists
         }));
         players.forEach(p => { p.x = (lvl.spawn.x) * TILE; p.y = (lvl.spawn.y - 1) * TILE; });
@@ -270,7 +270,8 @@
         }
         if (!jump && p.vy < -4) p.vy = -4; // release early = shorter hop
         p.vy = Math.min(16, p.vy + 0.55);
-        if (p.onGround && Math.abs(p.vx) > 0.1) p.animT += dt; else if (p.onGround) p.animT = 0;
+        if (p.onGround && Math.abs(p.vx) > 0.1) { p.animT += dt; p.idleT = 0; }
+        else if (p.onGround) { p.idleT += dt; p.animT = 0; }
 
         // horizontal
         p.x += p.vx;
@@ -326,18 +327,20 @@
         const skies = { savanna: '#ffe3a3', caverns: '#2d6a4f', fortress: '#5e548e' };
         ctx.fillStyle = skies[themeKey()] || '#8ecae6';
         ctx.fillRect(0, oy, canvas.width, VIEW_H);
-        // Parallax savanna scene (bottom-anchored, mirror-tiled to hide seams)
+        // Parallax savanna scene (zoomed in 1.6x, bottom-anchored, mirror-tiled)
         if (themeKey() === 'savanna') {
           const bg = Sprites.background('savanna_bg_mid');
           if (bg) {
-            const bw = VIEW_H * (bg.width / bg.height);
+            const zoom = 1.6;
+            const bh = VIEW_H * zoom, bw = bh * (bg.width / bg.height);
+            const by = oy + VIEW_H - bh; // bottom-anchored: crops sky, scenery reads closer
             const off = (p.camX * 0.35) % bw;
             let k = Math.floor((p.camX * 0.35) / bw);
             for (let bx = -off; bx < canvas.width; bx += bw, k++) {
               if (k % 2) { // mirrored copy — seam blends
-                ctx.save(); ctx.translate(bx + bw, oy); ctx.scale(-1, 1);
-                ctx.drawImage(bg, 0, 0, bw, VIEW_H); ctx.restore();
-              } else ctx.drawImage(bg, bx, oy, bw, VIEW_H);
+                ctx.save(); ctx.translate(bx + bw, by); ctx.scale(-1, 1);
+                ctx.drawImage(bg, 0, 0, bw, bh); ctx.restore();
+              } else ctx.drawImage(bg, bx, by, bw, bh);
             }
           }
         }
@@ -347,11 +350,22 @@
         for (let ry = 0; ry < H; ry++) for (let rx = x0; rx < x1; rx++) {
           const ch = rows[ry][rx];
           if (ch === 'G') {
-            if (Sprites.has('grass_tile')) Sprites.drawFrame(ctx, 'grass_tile', 'tile', rx * TILE, ry * TILE, TILE, TILE);
-            else { ctx.fillStyle = '#7f5539'; ctx.fillRect(rx * TILE, ry * TILE, TILE, TILE); ctx.fillStyle = '#9ef01a'; ctx.fillRect(rx * TILE, ry * TILE, TILE, 8); }
-            // decorative thorn bush on some open ground tops
+            const gx = rx * TILE, gy = ry * TILE;
+            // solid dirt body — ground reads as one mass (the grass chunk art
+            // tapers and can't tile, which left dark gaps between rows)
+            ctx.fillStyle = '#9c6b38'; ctx.fillRect(gx, gy, TILE, TILE);
+            ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(gx, gy + TILE - 5, TILE, 5);
+            if (rx === 0 || rows[ry][rx - 1] !== 'G') { ctx.fillStyle = 'rgba(0,0,0,0.14)'; ctx.fillRect(gx, gy, 3, TILE); }
+            if (rx === W - 1 || rows[ry][rx + 1] !== 'G') { ctx.fillStyle = 'rgba(0,0,0,0.14)'; ctx.fillRect(gx + TILE - 3, gy, 3, TILE); }
+            // grass cap on exposed tops; it pokes ~8px above the surface line so
+            // feet sink slightly into the grass instead of hovering
+            if (ry === 0 || rows[ry - 1][rx] !== 'G') {
+              if (Sprites.has('grass_tile')) Sprites.drawFrame(ctx, 'grass_tile', 'cap', gx, gy - 8, TILE + 1, 16);
+              else { ctx.fillStyle = '#7cb342'; ctx.fillRect(gx, gy - 8, TILE + 1, 10); }
+            }
+            // decorative thorn bush on some open ground tops (bottom edge sits on the tile)
             if (ry > 0 && rows[ry - 1][rx] === '.' && (rx * 7 + ry * 13) % 17 === 0 && Sprites.has('thorn_bush')) {
-              Sprites.drawFrame(ctx, 'thorn_bush', 'variants', rx * TILE - 6, ry * TILE - 26, TILE + 12, 30, { frameIndex: rx % 4 });
+              Sprites.drawFrame(ctx, 'thorn_bush', 'variants', rx * TILE - 6, ry * TILE - 28, TILE + 12, 30, { frameIndex: rx % 4 });
             }
           }
           else if (ch === 'E') { /* enemies drawn below */ }
@@ -360,11 +374,11 @@
           else if (ch === '?') Sprites.drawFrame(ctx, 'crate_break', 'shake', rx * TILE, ry * TILE, TILE, TILE);
           else if (ch === '#') Sprites.drawFrame(ctx, 'crate_break', 'intact', rx * TILE, ry * TILE, TILE, TILE);
         }
-        // enemies (animated walk cycle / squashed stomp frame)
+        // enemies (animated walk cycle / squashed stomp frame, bottom-anchored)
         enemies.forEach(e => {
           if (e.dead) return;
-          if (e.squashed) { Sprites.drawFrame(ctx, e.type, 'stomp', e.x - 4, e.y + e.h - 18, e.w + 8, 22); return; }
-          Sprites.drawFrame(ctx, e.type, 'walk', e.x, e.y, e.w, e.h, { facingRight: e.vx > 0, frameIndex: Math.floor(e.animT / 130) });
+          if (e.squashed) { Sprites.drawFrame(ctx, e.type, 'stomp', e.x - 4, e.y + e.h - 20, e.w + 8, 20); return; }
+          Sprites.drawFrame(ctx, e.type, 'walk', e.x, e.y + e.h - 40, e.w, 40, { facingRight: e.vx > 0, frameIndex: Math.floor(e.animT / 130) });
         });
         // players
         players.forEach(pl => {
@@ -375,7 +389,9 @@
           let frame = 'idle', fi = 0;
           if (!pl.onGround) frame = pl.vy < 0 ? 'jump' : 'fall';
           else if (Math.abs(pl.vx) > 0.1) { frame = 'run'; fi = Math.floor(pl.animT / 110); }
-          if (Sprites.has(spriteId)) Sprites.drawFrame(ctx, spriteId, frame, pl.x + pl.w / 2 - pw / 2, pl.y + pl.h - ph, pw, ph, { facingRight: pl.facing > 0, frameIndex: fi });
+          // idle "breathing": gentle bob so standing heroes stay alive
+          const idleBob = frame === 'idle' && pl.onGround ? Math.sin(pl.idleT / 320) * 1.6 : 0;
+          if (Sprites.has(spriteId)) Sprites.drawFrame(ctx, spriteId, frame, pl.x + pl.w / 2 - pw / 2, pl.y + pl.h - ph + idleBob, pw, ph, { facingRight: pl.facing > 0, frameIndex: fi });
           else Sprites.draw(ctx, spriteId, pl.x, pl.y, pl.w, pl.h, pl.facing > 0);
         });
         ctx.restore();
@@ -399,7 +415,8 @@
             if (e.squashed) { e.squashT -= dt; if (e.squashT <= 0) e.dead = true; return; }
             e.animT += dt;
             e.x += e.vx;
-            if (Math.abs(e.x - e.ox) > 80 || solidAt(e.x + (e.vx > 0 ? e.w : 0), e.y + e.h / 2)) e.vx *= -1;
+            // flip at leash end or ledge (probe just past the leading foot, below the feet line)
+            if (Math.abs(e.x - e.ox) > 80 || !solidAt(e.x + (e.vx > 0 ? e.w : 0), e.y + e.h + 2)) e.vx *= -1;
           });
           players.forEach(p => movePlayer(p, dt, frame));
           api.hud(`${levelName}  ★${score}${twoPlayer ? '' : '   A: jump'}`);

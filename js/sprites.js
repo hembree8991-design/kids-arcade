@@ -14,17 +14,19 @@
     savanna_bg_near: { path: 'assets/background/platformer/savannah/2.jpeg' },
 
     // ---- Canopy Dash: heroes (green-screen sheet, Chris top / Martin bottom) ----
-    // Measured frame bounds (fractions of sheet) from content analysis.
+    // Frame rects measured from pixel content; bottoms aligned to the foot line
+    // so sprites sit flush on tiles (engine bottom-anchors at hitbox bottom).
     player_lucas: {
       path: 'assets/characters/kris_martin/Gemini_Generated_Image_7e6d20958208c4a8.jpeg',
       chroma: true,
       frames: {
         // Chris (green vest) — row 1: 8-frame run cycle; row 2: jump/crouch poses
-        run:  [8, [0, 0.02, 1, 0.25]],
-        jump: [[0.345, 0.26, 0.442, 0.50]],
-        fall: [[0.558, 0.26, 0.658, 0.50]],
-        crouch: [[0.23, 0.26, 0.315, 0.50]],
-        idle: [[0, 0.02, 0.125, 0.25]],
+        run:  [8, [0, 0.028, 1, 0.246]],
+        jump: [[0.3486, 0.2599, 0.4382, 0.4894]],
+        fall: [[0.5621, 0.2798, 0.6540, 0.4894]],
+        crouch: [[0.2329, 0.3274, 0.3114, 0.4907]],
+        // feet-planted "ready/sneak" pose (engine adds a gentle bob)
+        idle: [[0.6730, 0.3399, 0.7612, 0.4907]],
       },
     },
     player_daughter: {
@@ -32,11 +34,11 @@
       chroma: true,
       frames: {
         // Martin (blue vest) — row 3: 8-frame run cycle; row 4: jump/crouch poses
-        run:  [8, [0, 0.52, 1, 0.75]],
-        jump: [[0.345, 0.755, 0.442, 0.995]],
-        fall: [[0.553, 0.755, 0.66, 0.995]],
-        crouch: [[0.23, 0.755, 0.313, 0.995]],
-        idle: [[0, 0.52, 0.125, 0.75]],
+        run:  [8, [0, 0.5238, 1, 0.7427]],
+        jump: [[0.3486, 0.7573, 0.4375, 0.9868]],
+        fall: [[0.5577, 0.7890, 0.6555, 0.9881]],
+        crouch: [[0.2321, 0.8261, 0.3099, 0.9894]],
+        idle: [[0.6730, 0.8380, 0.7604, 0.9901]],
       },
     },
 
@@ -45,52 +47,57 @@
       path: 'assets/enemies/Gemini_Generated_Image_df02634da9763eca.jpeg',
       chroma: true,
       frames: {
-        // 5 walk frames + flattened stomp frame (explicit per-frame rects)
+        // 5 walk frames + flattened stomp frame (y trimmed to foot line 0.3695)
         walk: [
-          [0.0205, 0.21, 0.176, 0.38], [0.186, 0.21, 0.3371, 0.38],
-          [0.349, 0.21, 0.4959, 0.38], [0.5033, 0.21, 0.6529, 0.38],
-          [0.66, 0.21, 0.8114, 0.38],
+          [0.0205, 0.2189, 0.176, 0.3695], [0.186, 0.2189, 0.3371, 0.3695],
+          [0.349, 0.2189, 0.4959, 0.3695], [0.5033, 0.2189, 0.6529, 0.3695],
+          [0.66, 0.2189, 0.8114, 0.3695],
         ],
-        stomp: [[0.8158, 0.21, 0.9803, 0.38]],
+        stomp: [[0.8162, 0.2692, 0.9803, 0.3704]],
       },
     },
     meerkat_scout: {
       path: 'assets/enemies/Gemini_Generated_Image_df02634da9763eca.jpeg',
       chroma: true,
       frames: {
-        // 7-frame idle/peek/crouch/hop/run cycle
+        // 7-frame idle/peek/crouch/hop/run cycle (y trimmed to foot line)
         walk: [
-          [0.0212, 0.50, 0.119, 0.82], [0.1403, 0.50, 0.237, 0.82],
-          [0.2444, 0.50, 0.3955, 0.82], [0.3958, 0.50, 0.539, 0.82],
-          [0.539, 0.50, 0.682, 0.82], [0.682, 0.50, 0.825, 0.82],
-          [0.825, 0.50, 0.969, 0.82],
+          [0.0212, 0.5106, 0.119, 0.8067], [0.1403, 0.5106, 0.237, 0.8067],
+          [0.2444, 0.5106, 0.3955, 0.8067], [0.3958, 0.5106, 0.539, 0.8067],
+          [0.539, 0.5106, 0.682, 0.8067], [0.682, 0.5106, 0.825, 0.8067],
+          [0.825, 0.5106, 0.969, 0.8067],
         ],
-        stomp: [[0.0212, 0.50, 0.119, 0.82]],
+        stomp: [[0.0212, 0.5106, 0.119, 0.8067]],
       },
     },
 
     // ---- Canopy Dash: props & tiles ----
-    // Thorns sheet: 2nd row has 4 spiky bush variants
+    // Thorns sheet: 2nd row has 4 spiky bush variants (y-trimmed)
     thorn_bush: {
       path: 'assets/platformer_props/savannah_props/Gemini_Generated_Image_2ed426d37f60272d.jpeg',
       chroma: true,
-      frames: { variants: [4, [0, 0.23, 1, 0.44]] },
+      frames: { variants: [4, [0, 0.2321, 1, 0.4339]] },
     },
-    // Caverns/props sheet: crates bottom-left
+    // Caverns/props sheet: crates bottom-left, trimmed to content
     crate_break: {
       path: 'assets/platformer_props/savannah_props/Gemini_Generated_Image (20).jpeg',
       chroma: true,
       frames: {
-        intact: [[0.03, 0.76, 0.125, 0.99]],
-        shake:  [[0.145, 0.76, 0.24, 0.99]],
-        broken: [[0.265, 0.76, 0.36, 0.99]],
+        intact: [[0.0387, 0.7989, 0.1243, 0.9563]],
+        shake:  [[0.1577, 0.7989, 0.2388, 0.9563]],
+        broken: [[0.2649, 0.7857, 0.3594, 0.9643]],
       },
     },
-    // Grass platform tile sheet (22): single grass block for tiling ground
+    // Grass platform tile sheet (22). The art is a tapered island chunk, so it
+    // can't tile vertically — the engine fills ground with solid dirt and uses
+    // only the top grass strip ('cap') on exposed ground tops.
     grass_tile: {
       path: 'assets/platformer_props/savannah_props/Gemini_Generated_Image (22).jpeg',
       chroma: true,
-      frames: { tile: [[0.643, 0.035, 0.703, 0.205]] },
+      frames: {
+        tile: [[0.6429, 0.0582, 0.6972, 0.1892]],
+        cap:  [[0.6429, 0.0582, 0.6972, 0.098]],
+      },
     },
 
     // Legacy single-image entries (kept for other worlds / fallbacks)
