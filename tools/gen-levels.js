@@ -1,5 +1,9 @@
 // gen-levels.js — one-time generator for levels/*.json (ASCII grid format)
-// Legend: G ground, # breakable crate, ? supply crate, P warp/tree, E enemy, . sky, B beacon, F flag
+// Legend: G ground, # breakable crate, ? supply crate, P warp/tree, F flag, . sky, B beacon
+// Enemies (Mario-archetype Zachbot roster):
+//   E zachbot_walker (patrol)   e spiked_porcupine_bot (patrol)
+//   V snap_trap_vine (planted)  D zach_rotor_drone (flyer — place in open air)
+//   T zachbot_turret (stationary) N net_gunner_zachbot (patrol)
 const fs = require('fs');
 
 const WIDTH = 100;
@@ -24,8 +28,10 @@ function level1() {
   put(g, 47, 7, 'P');
   // beacon (midpoint checkpoint)
   put(g, 50, 7, 'B');
-  // enemies
-  put(g, 35, 7, 'E'); put(g, 55, 7, 'E'); put(g, 75, 7, 'E'); put(g, 90, 7, 'E');
+  // enemies: walker + porcupine on the flats, snap-trap vine mid-level,
+  // turret guarding the second pit, rotor drone hovering over the last stretch
+  put(g, 35, 7, 'E'); put(g, 55, 7, 'e'); put(g, 75, 7, 'V');
+  put(g, 45, 7, 'T'); put(g, 90, 6, 'D');
   // goal flag
   put(g, 96, 7, 'F');
   return g.map(r => r.join(''));
@@ -44,8 +50,8 @@ function level2() {
   put(g, 21, 7, '#'); put(g, 22, 7, '?'); put(g, 37, 7, '#'); put(g, 61, 2, '?'); put(g, 85, 3, '#'); put(g, 86, 3, '#');
   // warp tree + beacon
   put(g, 31, 7, 'P'); put(g, 40, 5, 'B');
-  // enemies
-  put(g, 27, 7, 'E'); put(g, 45, 7, 'E'); put(g, 43, 3, 'E'); put(g, 65, 7, 'E'); put(g, 92, 7, 'E');
+  // enemies: mixed roster — vine on the high ledge, drone over the middle flats
+  put(g, 27, 7, 'E'); put(g, 45, 7, 'e'); put(g, 43, 3, 'V'); put(g, 65, 5, 'D'); put(g, 92, 7, 'N');
   // goal
   put(g, 97, 7, 'F');
   return g.map(r => r.join(''));
@@ -63,10 +69,11 @@ function level3() {
   put(g, 15, 7, '?'); put(g, 16, 7, '#');
   // beacon before arena
   put(g, 22, 7, 'B');
-  // enemies / boss
-  put(g, 55, 3, 'E');  // rolling beetle bot
-  put(g, 65, 7, 'E');  // zach varmitech
-  put(g, 80, 3, 'E');  // zachbot drone
+  // enemies / boss approach: drones over the climb, turret + net-gunner guarding the deck
+  put(g, 55, 3, 'D');
+  put(g, 65, 7, 'N');
+  put(g, 80, 3, 'D');
+  put(g, 88, 7, 'T');
   // final switch (goal)
   put(g, 95, 7, 'F');
   return g.map(r => r.join(''));
@@ -76,7 +83,7 @@ const levels = [
   {
     id: 'level-1', name: 'Savanna 1-1', world: 'kratts', theme: 'savanna',
     tile: 40, spawn: { x: 2, y: 7 },
-    hint: 'Golden skies, bouncy baobabs, and curious beetles!',
+    hint: 'Golden skies, bouncy baobabs — and Zachbots in the grass!',
     rows: level1(),
   },
   {
@@ -94,7 +101,7 @@ const levels = [
 ];
 
 for (const lvl of levels) {
-  const out = { ...lvl, width: WIDTH, height: HEIGHT, legend: { G: 'ground', '#': 'breakable crate', '?': 'supply crate', P: 'warp tree', E: 'enemy', B: 'Aviva beacon', F: 'goal / OFF switch', '.': 'sky' } };
+  const out = { ...lvl, width: WIDTH, height: HEIGHT, legend: { G: 'ground', '#': 'breakable crate', '?': 'supply crate', P: 'warp tree', E: 'zachbot walker', e: 'spiked porcupine-bot', V: 'snap-trap vine', D: 'rotor drone', T: 'zachbot turret', N: 'net-gunner zachbot', B: 'Aviva beacon', F: 'goal / OFF switch', '.': 'sky' } };
   fs.writeFileSync(`${__dirname}/../levels/${lvl.id}.json`, JSON.stringify(out, null, 2));
   console.log(`wrote levels/${lvl.id}.json (${WIDTH}x${HEIGHT})`);
 }

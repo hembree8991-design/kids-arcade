@@ -8,17 +8,23 @@
     hub_lucas:    { path: 'assets/private/hub/hub_lucas.png',    fb: { shape: 'round',  color: '#8cc63f', label: 'LUCAS' } },
     hub_daughter: { path: 'assets/private/hub/hub_daughter.png', fb: { shape: 'round',  color: '#9d4edd', label: 'SISTER' } },
 
-    // ---- Canopy Dash: backgrounds (no chroma; full scenes, tiled horizontally) ----
-    savanna_bg_far:  { path: 'assets/background/platformer/savannah/3.jpeg' },
-    savanna_bg_mid:  { path: 'assets/background/platformer/savannah/1.jpeg' },
-    savanna_bg_near: { path: 'assets/background/platformer/savannah/2.jpeg' },
+    // ---- Canopy Dash: savanna backdrops — 4 modular panels (no chroma).
+    // Horizon locked ~45% from top; outer ~10% of each panel is flat grass/sky
+    // so they connect cleanly. Drawn bottom-anchored in shuffled order A→C→B→D.
+    savanna_panel_a: { path: 'assets/background/platformer/savannah/mod_a_plains.jpeg' },
+    savanna_panel_b: { path: 'assets/background/platformer/savannah/mod_b_baobab.jpeg' },
+    savanna_panel_c: { path: 'assets/background/platformer/savannah/mod_c_rock_mounds.jpeg' },
+    savanna_panel_d: { path: 'assets/background/platformer/savannah/mod_d_watering_hole.jpeg' },
 
     // ---- Canopy Dash: heroes (green-screen sheet, Chris top / Martin bottom) ----
     // Frame rects measured from pixel content; bottoms aligned to the foot line
     // so sprites sit flush on tiles (engine bottom-anchors at hitbox bottom).
+    // NOTE: source sheet art is currently missing locally — hero fallback recipes
+    // keep the game playable until the art is restored.
     player_lucas: {
       path: 'assets/characters/kris_martin/Gemini_Generated_Image_7e6d20958208c4a8.jpeg',
       chroma: true,
+      fb: { shape: 'hero', color: '#8cc63f', label: 'CHRIS' },
       frames: {
         // Chris (green vest) — row 1: 8-frame run cycle; row 2: jump/crouch poses
         run:  [8, [0, 0.028, 1, 0.246]],
@@ -32,6 +38,7 @@
     player_daughter: {
       path: 'assets/characters/kris_martin/Gemini_Generated_Image_7e6d20958208c4a8.jpeg',
       chroma: true,
+      fb: { shape: 'hero', color: '#4361ee', label: 'MARTIN' },
       frames: {
         // Martin (blue vest) — row 3: 8-frame run cycle; row 4: jump/crouch poses
         run:  [8, [0, 0.5238, 1, 0.7427]],
@@ -42,32 +49,102 @@
       },
     },
 
-    // ---- Canopy Dash: enemies (green-screen sheet) ----
-    savanna_beetle: {
-      path: 'assets/enemies/Gemini_Generated_Image_df02634da9763eca.jpeg',
+    // ---- Canopy Dash: enemy roster — 1:1 Mario archetypes, Wild Kratts reskin.
+    // All sheets are #00FF00 chroma-key; frame rects measured per-cell from
+    // pixel content (no guessed grids). Meerkats are retired from enemy slots.
+    // Zachbot Walker — Koopa / heavy walker: 6 march + wind-up + downed
+    zachbot_walker: {
+      path: 'assets/enemies/zachbot_walker.jpeg',
       chroma: true,
       frames: {
-        // 5 walk frames + flattened stomp frame (y trimmed to foot line 0.3695)
         walk: [
-          [0.0205, 0.2189, 0.176, 0.3695], [0.186, 0.2189, 0.3371, 0.3695],
-          [0.349, 0.2189, 0.4959, 0.3695], [0.5033, 0.2189, 0.6529, 0.3695],
-          [0.66, 0.2189, 0.8114, 0.3695],
+          [0.026, 0.381, 0.1291, 0.627], [0.1429, 0.3823, 0.2545, 0.623],
+          [0.266, 0.3823, 0.3683, 0.6257], [0.3891, 0.381, 0.487, 0.6243],
+          [0.5074, 0.3823, 0.6057, 0.6257], [0.619, 0.3836, 0.7251, 0.623],
         ],
-        stomp: [[0.8162, 0.2692, 0.9803, 0.3704]],
+        attack: [[0.7277, 0.3776, 0.8475, 0.6263]], // arms-raised wind-up
+        stomp: [[0.8571, 0.4967, 0.984, 0.6362]],   // downed wreck pile
       },
     },
-    meerkat_scout: {
-      path: 'assets/enemies/Gemini_Generated_Image_df02634da9763eca.jpeg',
+    // Zach Rotor Drone — Paratroopa / flyer: 5 hover + zap/telegraph + damaged tilt + downed
+    zach_rotor_drone: {
+      path: 'assets/enemies/zach_rotor_drone.jpeg',
       chroma: true,
       frames: {
-        // 7-frame idle/peek/crouch/hop/run cycle (y trimmed to foot line)
         walk: [
-          [0.0212, 0.5106, 0.119, 0.8067], [0.1403, 0.5106, 0.237, 0.8067],
-          [0.2444, 0.5106, 0.3955, 0.8067], [0.3958, 0.5106, 0.539, 0.8067],
-          [0.539, 0.5106, 0.682, 0.8067], [0.682, 0.5106, 0.825, 0.8067],
-          [0.825, 0.5106, 0.969, 0.8067],
+          [0.0268, 0.4352, 0.1291, 0.5847], [0.1622, 0.4266, 0.2511, 0.5807],
+          [0.2723, 0.4339, 0.3705, 0.5847], [0.391, 0.4332, 0.49, 0.5847],
+          [0.5089, 0.4332, 0.6075, 0.5847],
         ],
-        stomp: [[0.0212, 0.5106, 0.119, 0.8067]],
+        zap: [[0.6343, 0.4299, 0.7173, 0.5946], [0.7214, 0.4266, 0.846, 0.588]], // telegraph + damaged tilt
+        stomp: [[0.8568, 0.4577, 0.9747, 0.5919]], // downed
+      },
+    },
+    // Snap-Trap Vine — Piranha Plant: bud → half-open → wide snaps → retracted → zapped.
+    // All frames share the ground-line baseline (y1 = 0.7533) so they sit flush.
+    snap_trap_vine: {
+      path: 'assets/enemies/snap_trap_vine.jpeg',
+      chroma: true,
+      frames: {
+        // slow snap cycle: half-open → wide → wider → mid-retract → closed
+        walk: [
+          [0.1648, 0.4841, 0.2693, 0.7533], [0.2902, 0.3704, 0.4111, 0.7533],
+          [0.4271, 0.3042, 0.5565, 0.7533], [0.5692, 0.4127, 0.7013, 0.7533],
+          [0.7147, 0.4921, 0.8263, 0.7533],
+        ],
+        bud: [[0.0309, 0.5853, 0.144, 0.7533]],
+        stomp: [[0.843, 0.5093, 0.9751, 0.7533]], // zapped
+      },
+    },
+    // Spiked Porcupine-Bot — Spiny / Buzzy Beetle: 5 walk + spike alert + curl ball + defeated
+    spiked_porcupine_bot: {
+      path: 'assets/enemies/spiked_porcupine_bot.jpeg',
+      chroma: true,
+      frames: {
+        walk: [
+          [0.026, 0.5139, 0.1332, 0.6746], [0.1473, 0.5126, 0.2526, 0.6733],
+          [0.2686, 0.5159, 0.375, 0.6726], [0.3903, 0.5132, 0.4948, 0.6746],
+          [0.5123, 0.5165, 0.6176, 0.6733],
+        ],
+        attack: [[0.6347, 0.4954, 0.7526, 0.6739]], // glowing-spike alert
+        curl: [[0.7604, 0.5218, 0.8545, 0.6733]],   // curled ball
+        stomp: [[0.865, 0.5344, 0.9788, 0.6746]],   // defeated
+      },
+    },
+    // Zachbot Turret & Torpedo Bot — Bullet Bill + cannon.
+    // Row 1: turret idle/charge/smoke/broken. Row 2: torpedo fly/boost/damaged/burst.
+    zachbot_turret: {
+      path: 'assets/enemies/zachbot_turret.jpeg',
+      chroma: true,
+      frames: {
+        walk: [ // idle → charge → smoke (slow cycle)
+          [0.0268, 0.3571, 0.1384, 0.4987], [0.1555, 0.3558, 0.2664, 0.4987],
+          [0.2798, 0.3571, 0.3947, 0.4987],
+        ],
+        stomp: [[0.4133, 0.3552, 0.5227, 0.506]], // broken
+        torpedo: [ // reserved for future cannon / Bullet-Bill logic
+          [0.5446, 0.5437, 0.6343, 0.6336], [0.6551, 0.5437, 0.7485, 0.6336],
+          [0.7667, 0.545, 0.8516, 0.6356],
+        ],
+        torpedo_burst: [[0.8709, 0.5265, 0.971, 0.6501]],
+      },
+    },
+    // Net-Gunner Zachbot — Hammer Bro: idle aim, fire, stride, hop, crouch,
+    // aim-up, point, downed (all 8 frames measured; fire poses reserved for
+    // future projectile logic).
+    net_gunner_zachbot: {
+      path: 'assets/enemies/net_gunner_zachbot.jpeg',
+      chroma: true,
+      frames: {
+        walk: [ // patrol cycle: idle aim → stride → mid-hop → point
+          [0.0342, 0.6878, 0.1302, 0.957], [0.2634, 0.7024, 0.3925, 0.955],
+          [0.4077, 0.6402, 0.5041, 0.9153], [0.7307, 0.7024, 0.8385, 0.957],
+        ],
+        attack: [ // firing poses
+          [0.1477, 0.6958, 0.2615, 0.957], [0.5167, 0.7335, 0.6101, 0.957],
+          [0.625, 0.662, 0.7292, 0.957],
+        ],
+        stomp: [[0.8382, 0.8757, 0.9825, 0.9815]], // downed wreck
       },
     },
 
@@ -82,6 +159,7 @@
     crate_break: {
       path: 'assets/platformer_props/savannah_props/Gemini_Generated_Image (20).jpeg',
       chroma: true,
+      fb: { shape: 'box', color: '#b07a3f', label: '#' },
       frames: {
         intact: [[0.0387, 0.7989, 0.1243, 0.9563]],
         shake:  [[0.1577, 0.7989, 0.2388, 0.9563]],

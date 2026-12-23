@@ -217,6 +217,17 @@
     canvasW: 960, canvasH: 552,
     create(canvas, api) {
       const TILE = 40, VIEW_H = 270, VIEW_W = 24;
+      // Enemy roster mapping (level chars → Wild Kratts Zachbot archetypes).
+      // dw/dh = sprite draw size (bottom-anchored at hitbox bottom); rate = walk-cycle ms/frame.
+      // still = holds position (plants/turrets); fly = hovers in place, ignores ledges.
+      const ENEMY_KINDS = {
+        E: { type: 'zachbot_walker',       w: 42, h: 40, dw: 40, dh: 48, rate: 130 },
+        e: { type: 'spiked_porcupine_bot', w: 44, h: 40, dw: 48, dh: 40, rate: 130 },
+        V: { type: 'snap_trap_vine',       w: 36, h: 40, dw: 40, dh: 58, rate: 420, still: true },
+        D: { type: 'zach_rotor_drone',     w: 46, h: 40, dw: 50, dh: 42, rate: 110, fly: true },
+        T: { type: 'zachbot_turret',       w: 44, h: 40, dw: 50, dh: 36, rate: 520, still: true },
+        N: { type: 'net_gunner_zachbot',   w: 40, h: 40, dw: 36, dh: 52, rate: 160 },
+      };
       const twoPlayer = !!(api.opts.twoPlayer);
       let rows = [], W = 0, H = 0, levelName = '', done = false, score = 0, cleared = false;
 
@@ -235,7 +246,8 @@
       fetch(levelPath).then(r => r.json()).then(lvl => {
         rows = lvl.rows; W = lvl.width; H = lvl.height; levelName = lvl.name;
         rows.forEach((row, ry) => [...row].forEach((ch, rx) => {
-          if (ch === 'E') enemies.push({ x: rx * TILE, y: ry * TILE, w: 42, h: 40, vx: -1, dead: false, squashed: false, squashT: 0, animT: 0, ox: rx * TILE, type: lvl.theme === 'savanna' ? 'savanna_beetle' : 'meerkat_scout' });
+          const kind = ENEMY_KINDS[ch];
+          if (kind) enemies.push({ x: rx * TILE, y: ry * TILE, oy: ry * TILE, w: kind.w, h: kind.h, vx: kind.still ? 0 : -1, dead: false, squashed: false, squashT: 0, animT: 0, ox: rx * TILE, type: kind.type, dw: kind.dw, dh: kind.dh, rate: kind.rate, fly: !!kind.fly, still: !!kind.still });
           if (ch === 'F') api.hud(''); // goal exists
         }));
         players.forEach(p => { p.x = (lvl.spawn.x) * TILE; p.y = (lvl.spawn.y - 1) * TILE; });
@@ -327,20 +339,22 @@
         const skies = { savanna: '#ffe3a3', caverns: '#2d6a4f', fortress: '#5e548e' };
         ctx.fillStyle = skies[themeKey()] || '#8ecae6';
         ctx.fillRect(0, oy, canvas.width, VIEW_H);
-        // Parallax savanna scene (zoomed in 1.6x, bottom-anchored, mirror-tiled)
+        // Modular savanna backdrop: 4 panels drawn in shuffled deterministic
+        // order (A → C → B → D) with no mirror seams — each panel has neutral
+        // flat-grass/sky edge buffers, horizon locked at ~45% so segments join.
+        // Zoomed 1.6x, bottom-anchored (crops sky), parallax < 1.0.
         if (themeKey() === 'savanna') {
-          const bg = Sprites.background('savanna_bg_mid');
-          if (bg) {
+          const panels = ['savanna_panel_a', 'savanna_panel_c', 'savanna_panel_b', 'savanna_panel_d']
+            .map(Sprites.background).filter(Boolean);
+          if (panels.length) {
             const zoom = 1.6;
-            const bh = VIEW_H * zoom, bw = bh * (bg.width / bg.height);
-            const by = oy + VIEW_H - bh; // bottom-anchored: crops sky, scenery reads closer
-            const off = (p.camX * 0.35) % bw;
-            let k = Math.floor((p.camX * 0.35) / bw);
-            for (let bx = -off; bx < canvas.width; bx += bw, k++) {
-              if (k % 2) { // mirrored copy — seam blends
-                ctx.save(); ctx.translate(bx + bw, by); ctx.scale(-1, 1);
-                ctx.drawImage(bg, 0, 0, bw, bh); ctx.restore();
-              } else ctx.drawImage(bg, bx, by, bw, bh);
+            const bh = VIEW_H * zoom, by = oy + VIEW_H - bh;
+            const bw0 = bh * (panels[0].width / panels[0].height);
+            const scroll = p.camX * 0.35;
+            const k0 = Math.floor(scroll / bw0), off = scroll - k0 * bw0;
+            for (let bx = -off, k = k0; bx < canvas.width; bx += bw0, k++) {
+              const panel = panels[((k % panels.length) + panels.length) % panels.length];
+              ctx.drawImage(panel, bx, by, bh * (panel.width / panel.height), bh);
             }
           }
         }
@@ -374,11 +388,16 @@
           else if (ch === '?') Sprites.drawFrame(ctx, 'crate_break', 'shake', rx * TILE, ry * TILE, TILE, TILE);
           else if (ch === '#') Sprites.drawFrame(ctx, 'crate_break', 'intact', rx * TILE, ry * TILE, TILE, TILE);
         }
-        // enemies (animated walk cycle / squashed stomp frame, bottom-anchored)
+        // enemies (animated walk cycle / downed stomp frame — bottom-anchored,
+        // drawn at per-type sprite size so tall bots/plants rise above the tile)
         enemies.forEach(e => {
           if (e.dead) return;
-          if (e.squashed) { Sprites.drawFrame(ctx, e.type, 'stomp', e.x - 4, e.y + e.h - 20, e.w + 8, 20); return; }
-          Sprites.drawFrame(ctx, e.type, 'walk', e.x, e.y + e.h - 40, e.w, 40, { facingRight: e.vx > 0, frameIndex: Math.floor(e.animT / 130) });
+          if (e.squashed) {
+            const sw = e.dw + 10, sh = Math.round(e.dh * 0.55);
+            Sprites.drawFrame(ctx, e.type, 'stomp', e.x + (e.w - sw) / 2, e.y + e.h - sh, sw, sh);
+            return;
+          }
+          Sprites.drawFrame(ctx, e.type, 'walk', e.x + (e.w - e.dw) / 2, e.y + e.h - e.dh, e.dw, e.dh, { facingRight: e.still ? true : e.vx > 0, frameIndex: Math.floor(e.animT / e.rate) });
         });
         // players
         players.forEach(pl => {
@@ -414,9 +433,13 @@
             if (e.dead) return;
             if (e.squashed) { e.squashT -= dt; if (e.squashT <= 0) e.dead = true; return; }
             e.animT += dt;
+            if (e.still) return; // vines & turrets hold position (animate only)
             e.x += e.vx;
-            // flip at leash end or ledge (probe just past the leading foot, below the feet line)
-            if (Math.abs(e.x - e.ox) > 80 || !solidAt(e.x + (e.vx > 0 ? e.w : 0), e.y + e.h + 2)) e.vx *= -1;
+            if (e.fly) {
+              // rotor drone: gentle hover bob, fixed patrol span (ignores ledges/pits)
+              e.y = e.oy + Math.sin(e.animT / 260) * 5;
+              if (Math.abs(e.x - e.ox) > 90) e.vx *= -1;
+            } else if (Math.abs(e.x - e.ox) > 80 || !solidAt(e.x + (e.vx > 0 ? e.w : 0), e.y + e.h + 2)) e.vx *= -1; // flip at leash end or ledge (probe just past the leading foot, below the feet line)
           });
           players.forEach(p => movePlayer(p, dt, frame));
           api.hud(`${levelName}  ★${score}${twoPlayer ? '' : '   A: jump'}`);
