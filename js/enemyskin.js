@@ -142,6 +142,14 @@ function tileBottomAligned(frame) {
 // (never mirrored — the panels' flat edge buffers hide the seams).
 const PANEL_ORDER = ['savanna_a.jpeg', 'savanna_c.jpeg', 'savanna_b.jpeg', 'savanna_d.jpeg'];
 
+// Horizon rows (fraction of panel height) measured programmatically over the
+// 1344×756 sheets — the first saturated savanna-yellow pixel per column,
+// median across columns (the mountain-base line). They differ a lot (A ≈
+// half sky, B ≈ two thirds), so Game.drawSkinBackground places each panel's
+// measured horizon on one common screen line to make the seams read as a
+// single horizon. Fractional ⇒ resolution-safe.
+const PANEL_HORIZONS = [376 / 756, 424 / 756, 472 / 756, 450 / 756]; // a, c, b, d
+
 // Chroma-keys the Zachbot sheets and swaps them into app.sprites, then loads
 // the savanna panels into app.skins.savanna. Missing files are warned about
 // and skipped — the caller's game keeps its procedural art.
@@ -186,7 +194,10 @@ export async function loadKrattsSkin(app) {
     try { panels.push(await loadSheet(f)); }
     catch (e) { console.warn('kratts skin: panel skipped:', e); }
   }
-  if (panels.length === PANEL_ORDER.length) app.skins.savanna = panels;
+  if (panels.length === PANEL_ORDER.length) {
+    app.skins.savanna = panels;
+    app.skins.savannaHorizons = PANEL_HORIZONS;
+  }
 
   return { enemies: !!(w && p && r && n && v), panels: panels.length === PANEL_ORDER.length };
 }
