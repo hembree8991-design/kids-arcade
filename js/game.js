@@ -553,6 +553,25 @@ export class Game {
     }
   }
 
+  // Savanna panel sequence for ?skin=kratts. Panels are 16:9 panoramas with
+  // a locked horizon and flat edge buffers, so a bottom-anchored, zoomed
+  // repeat of the A→C→B→D sequence blends without mirroring (tuned during
+  // the Canopy Dash era).
+  drawSkinBackground(ctx, camX) {
+    const seq = this.app.skins.savanna;
+    const img = seq[0];
+    const ph = Math.round(VIEW_H * 1.6);            // zoom: crop the sky top
+    const pw = Math.round(ph * (img.width / img.height));
+    const span = pw * seq.length;
+    const start = -(((camX * 0.35) % span + span) % span);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    for (let x = start, i = 0; x < VIEW_W; x += pw, i++) {
+      ctx.drawImage(seq[i % seq.length], Math.round(x), VIEW_H - ph, pw + 1, ph);
+    }
+    ctx.restore();
+  }
+
   drawBackground(ctx, world, camX, camY) {
     const F = this.frame;
     const rnd = (i, s = 0) => (((Math.sin(i * 127.1 + s * 311.7) * 43758.5453) % 1) + 1) % 1;
@@ -561,6 +580,14 @@ export class Game {
     grd.addColorStop(1, world.sky[1]);
     ctx.fillStyle = grd;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    // Wild Kratts skin: modular savanna panels (bottom-anchored, parallax
+    // .35, shuffled A→C→B→D sequence) replace the datacenter decor.
+    // Vertical climbs keep the procedural server shaft.
+    if (this.app.skins && this.app.skins.savanna && !this.isVertical) {
+      this.drawSkinBackground(ctx, camX);
+      return;
+    }
 
     // far: faint schema grid
     ctx.save();

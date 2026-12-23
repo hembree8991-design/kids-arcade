@@ -50,7 +50,8 @@ const isPureGreen = (r, g, b) => g > 140 && g - Math.max(r, b) > 90;
 // (interior character greens are untouched), then clear any leftover pure
 // green (pockets enclosed between limbs). Finally kill the green fringe on
 // the silhouette edge by pulling the green channel down to max(r, b).
-function keyOutGreen(W, H, d) {
+// Exported so enemyskin.js (Zachbot sheets) shares the exact same keying.
+export function keyOutGreen(W, H, d) {
   const bg = new Uint8Array(W * H);
   const stack = [];
   const at = (p) => { const i = p * 4; return isScreenGreen(d[i], d[i + 1], d[i + 2]); };

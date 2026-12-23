@@ -3,9 +3,11 @@
 > **Kids Arcade fork** of [Tabularis Run](https://github.com/TabularisDB/game):
 > the four database protagonists are joined by three kid heroes — **Lucas**,
 > **Rowan** and **Rhea** — chroma-keyed at runtime from cartoon sprite sheets
-> (`public/added_assets/`, pipeline in `js/charskin.js`). Everything else —
-> worlds, levels, enemies, chiptune and the Tabularis hooks — is untouched
-> upstream code. Family project, not affiliated with Tabularis.
+> (`public/added_assets/`, pipeline in `js/charskin.js`). With **`?skin=kratts`**
+> the whole enemy cast becomes the Zachbot roster and the datacenter backdrop
+> becomes a savanna panorama (`js/enemyskin.js`; `?skin=pixel` switches back).
+> Everything else — worlds, levels, chiptune and the Tabularis hooks — is
+> untouched upstream code. Family project, not affiliated with Tabularis.
 
 A Super Mario-style browser platformer themed after [Tabularis](https://tabularis.dev),
 the open-source AI-native database client. Built as a marketing/visibility side
@@ -117,6 +119,8 @@ js/audio.js       WebAudio chiptune sfx + per-world music loops
 js/input.js       keyboard + touch
 js/levels.js      12 levels via a grid-builder DSL
 js/entities.js    player, enemies, bosses, projectiles, particles
+js/charskin.js    optional kid-hero sheets (runtime chroma-key)
+js/enemyskin.js   optional ?skin=kratts: Zachbot enemies + savanna backdrop
 js/game.js        engine: collisions, camera, interactions, rendering
 js/main.js        state machine, screens, HUD, persistence, share CTA
 test/             smoke bot, geometry validator, screenshot helper
