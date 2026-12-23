@@ -11,6 +11,10 @@ const KEYMAP = {
   Space: ['jump'], KeyZ: ['jump'],
   KeyX: ['fire'], ControlLeft: ['fire'], ControlRight: ['fire'], KeyK: ['fire'],
   Enter: ['start'], KeyP: ['pause'], Escape: ['pause'], KeyM: ['mute'],
+  // number keys quick-pick a character on the SELECT CHARACTER screen
+  Digit1: ['slot1'], Digit2: ['slot2'], Digit3: ['slot3'],
+  Digit4: ['slot4'], Digit5: ['slot5'], Digit6: ['slot6'],
+  Digit7: ['slot7'], Digit8: ['slot8'], Digit9: ['slot9'],
 };
 
 const GP_ACTIONS = ['jump', 'fire', 'start', 'pause', 'mute', 'up', 'down', 'left', 'right'];

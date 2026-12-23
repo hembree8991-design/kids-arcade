@@ -1,4 +1,11 @@
-# Tabularis Run
+# Tabularis Run — Kids Arcade fork
+
+> **Kids Arcade fork** of [Tabularis Run](https://github.com/TabularisDB/game):
+> the four database protagonists are joined by three kid heroes — **Lucas**,
+> **Rowan** and **Rhea** — chroma-keyed at runtime from cartoon sprite sheets
+> (`public/added_assets/`, pipeline in `js/charskin.js`). Everything else —
+> worlds, levels, enemies, chiptune and the Tabularis hooks — is untouched
+> upstream code. Family project, not affiliated with Tabularis.
 
 A Super Mario-style browser platformer themed after [Tabularis](https://tabularis.dev),
 the open-source AI-native database client. Built as a marketing/visibility side

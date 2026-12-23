@@ -4,6 +4,7 @@
 import { VIEW_W, VIEW_H, WORLDS, URLS, SAVE_KEY, PAL } from './constants.js';
 import { LEVELS } from './levels.js';
 import { buildSprites, drawLogoCube, drawLogoPixel, CHARACTERS } from './sprites.js';
+import { loadKidCharacters } from './charskin.js';
 import { AudioSys } from './audio.js';
 import { Input } from './input.js';
 import { Game } from './game.js';
@@ -147,6 +148,16 @@ const app = {
 const game = new Game(app);
 app.load();
 app.applyChar(app.charId);
+
+// The kids' sheets are chroma-keyed at boot (async); the pixel protagonists
+// are playable meanwhile, and a saved kid is re-applied once their sheet
+// lands. Failures are non-fatal — the game just stays with the pixel cast.
+loadKidCharacters(app)
+  .then((defs) => {
+    for (const d of defs) if (!CHARACTERS.some((c) => c.id === d.id)) CHARACTERS.push(d);
+    app.applyChar(app.charId);
+  })
+  .catch((e) => console.warn('character sheets unavailable:', e));
 
 // ------------------------------------------------------------- mobile ---
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches
@@ -498,7 +509,10 @@ function drawTitle(t) {
 }
 
 // --------------------------------------------------------- character pick ---
-const CHAR_COLORS = { tab: PAL.cyan, key: '#fde047', cursor: '#34d399', trigger: '#fb923c' };
+const CHAR_COLORS = {
+  tab: PAL.cyan, key: '#fde047', cursor: '#34d399', trigger: '#fb923c',
+  lucas: '#60a5fa', rowan: '#f87171', rhea: '#fbbf24',
+};
 
 function selectChar(i) {
   app.charIdx = i;
@@ -516,13 +530,16 @@ function drawChars(t) {
   text('tabularis> SET ROLE runner;', VIEW_W / 2, 46, { size: 8, color: PAL.green });
 
   charHits = [];
-  const bw = 92, bh = 108, gap = 10;
-  const sx = (VIEW_W - (bw * 4 + gap * 3)) / 2;
+  const n = CHARACTERS.length;
+  const gap = 8;
+  const bw = Math.min(92, Math.floor((VIEW_W - 24 - gap * (n - 1)) / n));
+  const bh = 108;
+  const sx = (VIEW_W - (bw * n + gap * (n - 1))) / 2;
   CHARACTERS.forEach((c, i) => {
     const x = sx + i * (bw + gap), y = 64;
     charHits.push({ x, y, w: bw, h: bh, idx: i });
     const sel = i === app.charIdx;
-    const accent = CHAR_COLORS[c.id];
+    const accent = CHAR_COLORS[c.id] || PAL.cyan;
     ctx.fillStyle = sel ? '#16181a' : '#101114';
     ctx.fillRect(x, y, bw, bh);
     ctx.strokeStyle = sel ? accent : PAL.border;
@@ -532,23 +549,37 @@ function drawChars(t) {
 
     // the highlighted one does happy little Mario hops, the rest idle
     const set = app.sprites.players[c.id];
+    const runs = set.run || [set.run1, set.run2];
     const hop = sel ? Math.max(0, Math.sin(t / 9)) * 9 : 0;
     const img = !sel ? set.idle
       : hop > 1 ? set.jump
-      : Math.floor(t / 8) % 2 ? set.run1 : set.run2;
-    ctx.drawImage(img, x + bw / 2 - 24, y + 64 - 42 - hop, 48, 48);
+      : runs[Math.floor(t / 8) % 2 ? 0 : Math.min(3, runs.length - 1)];
+    // fit the sprite in the card, feet on the card floor; sheet art is
+    // downscaled (smooth it), pixel heroes draw 1:1 (stay crisp)
+    ctx.save();
+    ctx.imageSmoothingEnabled = set.k !== undefined;
+    const kk = Math.min((bw - 8) / img.width, 62 / img.height);
+    const dw = Math.round(img.width * kk), dh = Math.round(img.height * kk);
+    ctx.drawImage(img, Math.round(x + bw / 2 - dw / 2), Math.round(y + 70 - dh - hop), dw, dh);
+    ctx.restore();
 
-    text(c.name, x + bw / 2, y + 84, { size: 7, color: sel ? accent : PAL.muted, bold: sel });
+    text(c.name, x + bw / 2, y + 84, { size: bw < 70 ? 6 : 7, color: sel ? accent : PAL.muted, bold: sel });
     if (c.id === app.charId) text('● ACTIVE', x + bw / 2, y + 98, { size: 6, color: PAL.green });
   });
 
   const cur = CHARACTERS[app.charIdx];
-  text(`"${cur.tag}"`, VIEW_W / 2, 196, { size: 9, color: CHAR_COLORS[cur.id], bold: true });
-  text(IS_TOUCH ? 'tap a character to select' : '←→ choose · ENTER select · ESC back',
+  text(`"${cur.tag}"`, VIEW_W / 2, 196, { size: 9, color: CHAR_COLORS[cur.id] || PAL.cyan, bold: true });
+  text(IS_TOUCH ? 'tap a character to select' : '←→ choose · 1-9 quick pick · ENTER select · ESC back',
     VIEW_W / 2, 250, { size: 7, color: PAL.muted });
 
   if (app.input.pressed.right) app.charIdx = (app.charIdx + 1) % CHARACTERS.length;
   if (app.input.pressed.left) app.charIdx = (app.charIdx + CHARACTERS.length - 1) % CHARACTERS.length;
+  // number keys jump straight to a character — quick cycling while testing
+  for (let i = 0; i < 9 && i < CHARACTERS.length; i++) {
+    if (app.input.pressed['slot' + (i + 1)]) {
+      app.charIdx = i; app.audio.ensure(); selectChar(i); return;
+    }
+  }
   const confirm = app.input.pressed.start || (app.input.pressed.jump && !app.input.pressed.up);
   if (confirm) { app.audio.ensure(); selectChar(app.charIdx); return; }
   if (app.input.pressed.pause) { app.menuIdx = 2; app.setState('title'); }

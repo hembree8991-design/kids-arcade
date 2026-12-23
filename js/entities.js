@@ -158,17 +158,24 @@ export class Player {
   draw(g, ctx) {
     if (this.inv > 0 && this.inv % 6 < 3 && !this.dead) return;
     const S = g.app.sprites.player;
+    const runs = S.run || [S.run1, S.run2]; // sheet kids cycle 6, pixel heroes 2
     let img = S.idle;
-    if (this.climbing) img = Math.floor(this.anim / 6) % 2 ? S.run1 : S.run2;
-    else if (!this.onGround) img = S.jump;
-    else if (Math.abs(this.vx) > 0.3) img = Math.floor(this.anim / 4) % 2 ? S.run1 : S.run2;
-    const dx = this.x + this.w / 2 - 8;
-    const dy = this.y + this.h - 14;
+    if (this.dead) img = S.sad || S.jump;
+    else if (this.climbing) img = runs[Math.floor(this.anim / 6) % runs.length];
+    else if (!this.onGround) img = this.vy > 1 && S.fall ? S.fall : S.jump;
+    else if (Math.abs(this.vx) > 0.3) img = runs[Math.floor(this.anim / 4) % runs.length];
+    // sheet-based kids are bottom-anchored and scaled (set.k); the pixel
+    // protagonists keep their original 16×16 foot offset
+    const kid = S.k !== undefined;
+    const dw = kid ? img.width * S.k : 16;
+    const dh = kid ? img.height * S.k : 14;
+    const dx = this.x + this.w / 2 - dw / 2;
+    const dy = this.y + this.h - dh;
     if (this.hasIndex) {
       ctx.save();
       ctx.globalAlpha = 0.25 + Math.sin(g.frame / 6) * 0.1;
       ctx.fillStyle = '#fde047';
-      ctx.fillRect(Math.round(dx) - 1, Math.round(dy), 18, 14);
+      ctx.fillRect(Math.round(dx) - 1, Math.round(dy), Math.round(dw) + 2, Math.round(dh));
       ctx.restore();
     }
     // squash on landing, stretch while rising; bigger when scaled up
@@ -177,14 +184,17 @@ export class Player {
     if (this.squash > 0) { const k = this.squash / 8; sx = base * (1 + 0.3 * k); sy = base * (1 - 0.35 * k); }
     else if (!this.onGround && this.vy < -2.5) { sx = base * 0.85; sy = base * 1.12; }
     ctx.save();
+    ctx.imageSmoothingEnabled = kid; // cartoon downscale wants smoothing
     ctx.translate(Math.round(this.x + this.w / 2), Math.round(this.y + this.h));
     ctx.scale(this.face < 0 ? -sx : sx, sy);
-    ctx.drawImage(img, -8, -14);
+    if (kid) ctx.drawImage(img, -dw / 2, -dh, dw, dh);
+    else ctx.drawImage(img, -8, -14);
     ctx.restore();
     if (this.hasMCP) {
       const a = g.frame / 9;
       ctx.fillStyle = '#a78bfa';
-      ctx.fillRect(Math.round(dx + 8 + Math.cos(a) * 12), Math.round(dy + 6 + Math.sin(a) * 8), 2, 2);
+      ctx.fillRect(Math.round(dx + dw / 2 + Math.cos(a) * dw * 0.7),
+        Math.round(dy + dh * 0.45 + Math.sin(a) * dh * 0.4), 2, 2);
     }
   }
 }

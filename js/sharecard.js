@@ -78,7 +78,10 @@ export function buildShareCard(data, S) {
   const ground = 630 - G * 2;
   const put = (img, x, scale, lift = 0) =>
     c.drawImage(img, x, ground - img.height * scale - lift, img.width * scale, img.height * scale);
-  put(S.player.run1, 130, 5); // the chosen protagonist leads the cast
+  const hero = S.player.run1;
+  c.imageSmoothingEnabled = hero.height > 16; // sheet art scales smoothly
+  put(hero, 130, 80 / hero.height); // the chosen protagonist leads the cast
+  c.imageSmoothingEnabled = false;
   put(S.blob[0], 300, 3);
   put(S.coin, 400, 3, 8);
   put(S.snail[0], 500, 3);
