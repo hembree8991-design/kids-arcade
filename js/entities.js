@@ -241,11 +241,21 @@ export class Blob extends Enemy {
     const S = g.app.sprites.blob;
     if (this.dead) {
       ctx.save(); ctx.globalAlpha = 1 - this.squashT / 28;
-      ctx.drawImage(S[1], Math.round(this.x - 1), Math.round(this.y + 4), 16, 8);
+      if (S.dead) { // skin: downed wreck, bottom-anchored at the hitbox
+        ctx.drawImage(S.dead, Math.round(this.x + this.w / 2 - S.dead.width / 2),
+          Math.round(this.y + this.h - S.dead.height));
+      } else {
+        ctx.drawImage(S[1], Math.round(this.x - 1), Math.round(this.y + 4), 16, 8);
+      }
       ctx.restore();
       return;
     }
-    drawSprite(ctx, S[Math.floor(this.t / 14) % 2], this.x - 1, this.y - 4 + (this.h - 12));
+    const spr = S[Math.floor(this.t / 14) % S.length];
+    if (S.skin) { // skin: bottom-align the measured frame, face travel dir
+      drawSprite(ctx, spr, this.x + this.w / 2 - spr.width / 2, this.y + this.h - spr.height, this.dir < 0);
+    } else {
+      drawSprite(ctx, spr, this.x - 1, this.y - 4 + (this.h - 12));
+    }
   }
 }
 
@@ -280,12 +290,22 @@ export class Snail extends Enemy {
     const S = g.app.sprites.snail;
     if (this.dead) {
       ctx.save(); ctx.globalAlpha = 1 - this.squashT / 28;
-      ctx.drawImage(S[0], Math.round(this.x - 1), Math.round(this.y + 4), 16, 8);
+      if (S.dead) { // skin: defeated pose, bottom-anchored at the hitbox
+        ctx.drawImage(S.dead, Math.round(this.x + this.w / 2 - S.dead.width / 2),
+          Math.round(this.y + this.h - S.dead.height));
+      } else {
+        ctx.drawImage(S[0], Math.round(this.x - 1), Math.round(this.y + 4), 16, 8);
+      }
       ctx.restore();
       return;
     }
     if (this.flash > 0 && this.flash % 6 < 3) return;
-    drawSprite(ctx, S[Math.floor(this.t / 18) % 2], this.x - 1, this.y - 4 + (this.h - 12), this.dir > 0);
+    // procedural snail art faces LEFT (flip when moving right); right-facing
+    // skins (faceRight) flip the other way
+    const flip = S.faceRight ? this.dir < 0 : this.dir > 0;
+    const spr = S[Math.floor(this.t / 18) % S.length];
+    if (S.skin) drawSprite(ctx, spr, this.x + this.w / 2 - spr.width / 2, this.y + this.h - spr.height, flip);
+    else drawSprite(ctx, spr, this.x - 1, this.y - 4 + (this.h - 12), flip);
   }
 }
 
@@ -305,9 +325,11 @@ export class Wisp extends Enemy {
     if (this.dead) { ctx.globalAlpha = 1 - this.t2 / 20; }
     const S = g.app.sprites.wisp;
     const flip = Math.cos(this.t * 0.018) > 0;
+    const spr = this.dead && S.dead ? S.dead : S[Math.floor(this.t / 12) % S.length];
     ctx.save();
     ctx.globalAlpha *= 0.85 + Math.sin(this.t / 9) * 0.15;
-    drawSprite(ctx, S[Math.floor(this.t / 12) % 2], this.x - 2, this.y - 3, flip);
+    if (S.skin && !this.dead) drawSprite(ctx, spr, this.x + this.w / 2 - spr.width / 2, this.y + this.h - spr.height, flip);
+    else drawSprite(ctx, spr, this.x - 2, this.y - 3, flip);
     ctx.restore();
     ctx.globalAlpha = 1;
   }
@@ -327,7 +349,10 @@ export class Drone extends Enemy {
   stomp(g) { this.dead = true; this.t2 = 0; g.app.addScore(150); }
   draw(g, ctx) {
     if (this.dead) ctx.globalAlpha = 1 - this.t2 / 20;
-    drawSprite(ctx, g.app.sprites.drone[Math.floor(this.t / 6) % 2], this.x - 2, this.y - 3);
+    const S = g.app.sprites.drone;
+    const spr = this.dead && S.dead ? S.dead : S[Math.floor(this.t / 6) % S.length];
+    if (S.skin && !this.dead) drawSprite(ctx, spr, this.x + this.w / 2 - spr.width / 2, this.y + this.h - spr.height);
+    else drawSprite(ctx, spr, this.x - 2, this.y - 3);
     ctx.globalAlpha = 1;
   }
 }
@@ -370,7 +395,14 @@ export class Daemon extends Enemy {
   draw(g, ctx) {
     if (this.dead) ctx.globalAlpha = 1 - this.t2 / 20;
     const fast = this.state === 'dive' ? 4 : 9;
-    drawSprite(ctx, g.app.sprites.daemon[Math.floor(this.t / fast) % 2], this.x - 2, this.y - 2, this.vx > 0 && this.state === 'dive');
+    const S = g.app.sprites.daemon;
+    if (S.skin) {
+      // skin: bottom-aligned, faces travel direction, downed wreck on death
+      const spr = this.dead && S.dead ? S.dead : S[Math.floor(this.t / fast) % S.length];
+      drawSprite(ctx, spr, this.x + this.w / 2 - spr.width / 2, this.y + this.h - spr.height, this.vx < 0);
+    } else {
+      drawSprite(ctx, S[Math.floor(this.t / fast) % S.length], this.x - 2, this.y - 2, this.vx > 0 && this.state === 'dive');
+    }
     ctx.globalAlpha = 1;
   }
 }

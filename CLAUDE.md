@@ -23,6 +23,11 @@ Live at **https://game.tabularis.dev** (own subdomain, static hosting,
   `drawLogoPixel` (smoothing off). It's the real brand mark, not gameplay
   art; regenerate it by downscaling `logo.png` from the tabularis-website
   repo. `drawLogoCube` (fully procedural) stays as the load-time fallback.
+  **Second exception:** optional reskin sheets in `public/added_assets/`
+  (kid photos, Zachbot enemies, savanna panels) are green-screen JPEGs
+  chroma-keyed at runtime by `charskin.js`/`enemyskin.js` — opt-in only, and
+  every failure path falls back to the procedural art, so the smoke bot,
+  share card and offline play never depend on them.
 - **Marketing hooks must survive every change:**
   - CTA links (tabularis.dev with `utm_source=tabularis-run`, GitHub star) on
     title / game-over / victory screens — both the HTML `#cta` bar and the
@@ -50,6 +55,9 @@ public/           static assets copied verbatim to dist:
   CNAME           game.tabularis.dev (GitHub Pages)
   og.png          social card → regenerate via test/og.html (1200×630 shot)
   icon-192/512    PWA icons   → regenerate via test/icon.html
+  added_assets/   optional skin sheets (kid photos, Zachbot enemies, savanna
+                  panels) — chroma-keyed at runtime; the game runs fine,
+                  fully procedural, without any of them
 .github/workflows/ci.yml  on push to main: validators + smoke bot, then
                   vite build + deploy to GitHub Pages
 js/constants.js   palette, physics tuning, URLS, WORLDS, SOLID tile set
@@ -60,6 +68,11 @@ js/audio.js       sfx + per-world music loops (frame-driven sequencer);
 js/input.js       keyboard (multi-action keys) + touch buttons + gamepad polling
 js/levels.js      12 levels via grid-builder DSL + validateLevels()
 js/entities.js    Player, enemies, Boss, pickups, projectiles, particles
+js/charskin.js    optional kid-character sheets (added_assets/*.jpeg):
+                  runtime flood-fill chroma-key → extra CHARACTERS entries
+js/enemyskin.js   ?skin=kratts: Zachbot enemy sheets + savanna backdrop
+                  panels (added_assets/), same chroma-key pipeline, measured
+                  fractional frame rects (resolution-independent)
 js/game.js        engine: collisions, camera, interactions, background, render
 js/main.js        app shell: state machine, screens, HUD, save, share, mobile
 js/sharecard.js   score-card renderer (canvas → PNG)
@@ -94,6 +107,13 @@ test/             validators (node) + browser harnesses (chromium headless)
   (one-shot — deaths and fresh sessions never re-grant).
 - Entity activation is by camera proximity (horizontal normally, vertical in
   climb levels).
+- **Skins are opt-in layers over the procedural defaults.** `?skin=kratts`
+  (persisted in localStorage `tabularis-run-skin`; `?skin=pixel` resets)
+  swaps the enemy cast for the Zachbot sheets and the datacenter backdrop
+  for savanna panels (`js/enemyskin.js`; horizontal levels only — vertical
+  climbs keep the procedural server shaft). Kid-character sheets load the
+  same way via `js/charskin.js`. Default deploys, tests and the smoke bot
+  always see the procedural art.
 
 ## Tile legend (levels.js)
 
@@ -218,4 +238,6 @@ Raw source (no build) has no env → analytics stays off, so the test suite and
   get full-height server columns + riser cables). Keep alphas low —
   readability beats decoration. `drawBgMotif` adds a per-level layer keyed by
   `bgVariant` (= level index): 1 = binary rain, 2 = query-graph constellation;
-  mote density also scales with the variant.
+  mote density also scales with the variant. With `?skin=kratts`,
+  `Game.drawSkinBackground` replaces that decor on horizontal levels (four
+  savanna panels, bottom-anchored at 0.35 parallax, shuffled A→C→B→D).

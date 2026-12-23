@@ -5,6 +5,7 @@ import { VIEW_W, VIEW_H, WORLDS, URLS, SAVE_KEY, PAL } from './constants.js';
 import { LEVELS } from './levels.js';
 import { buildSprites, drawLogoCube, drawLogoPixel, CHARACTERS } from './sprites.js';
 import { loadKidCharacters } from './charskin.js';
+import { loadKrattsSkin } from './enemyskin.js';
 import { AudioSys } from './audio.js';
 import { Input } from './input.js';
 import { Game } from './game.js';
@@ -158,6 +159,21 @@ loadKidCharacters(app)
     app.applyChar(app.charId);
   })
   .catch((e) => console.warn('character sheets unavailable:', e));
+
+// ---- Skins ---------------------------------------------------------------
+// ?skin=kratts swaps the procedural enemy art + datacenter backdrop for the
+// Wild Kratts Zachbot sheets and savanna panels (js/enemyskin.js); the
+// choice persists, ?skin=pixel restores the pixel cast. Everything stays
+// optional: sheets load lazily and any failure keeps the procedural art.
+const skinParam = new URLSearchParams(location.search).get('skin');
+if (skinParam === 'kratts' || skinParam === 'pixel') {
+  try { localStorage.setItem('tabularis-run-skin', skinParam); } catch {}
+}
+let activeSkin = skinParam;
+if (!activeSkin) { try { activeSkin = localStorage.getItem('tabularis-run-skin'); } catch {} }
+if (activeSkin === 'kratts') {
+  loadKrattsSkin(app).catch((e) => console.warn('kratts skin unavailable:', e));
+}
 
 // ------------------------------------------------------------- mobile ---
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches
