@@ -553,21 +553,29 @@ export class Game {
     }
   }
 
-  // Savanna panel sequence for ?skin=kratts. Panels are 16:9 panoramas with
-  // a locked horizon and flat edge buffers, so a bottom-anchored, zoomed
-  // repeat of the A→C→B→D sequence blends without mirroring (tuned during
-  // the Canopy Dash era).
+  // Savanna panel sequence for ?skin=kratts. The panels' skies are NOT the
+  // same height (measured skylines: A ≈ 0.50, C ≈ 0.33, B ≈ 0.29, D ≈ 0.42
+  // of panel height), so each panel is drawn at its own vertical offset that
+  // puts its measured skyline on one common screen line — the seams then read
+  // as a single horizon. The line sits low in the frame (0.45 of the view)
+  // so the backdrop is sky-heavy; flat edge buffers hide the joins.
   drawSkinBackground(ctx, camX) {
     const seq = this.app.skins.savanna;
+    const horizons = this.app.skins.savannaHorizons;
     const img = seq[0];
-    const ph = Math.round(VIEW_H * 1.6);            // zoom: crop the sky top
+    const ph = Math.round(VIEW_H * 1.6);            // zoom past the view height
     const pw = Math.round(ph * (img.width / img.height));
     const span = pw * seq.length;
     const start = -(((camX * 0.35) % span + span) % span);
+    const horizonY = Math.round(VIEW_H * 0.45);     // shared skyline, low framing
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     for (let x = start, i = 0; x < VIEW_W; x += pw, i++) {
-      ctx.drawImage(seq[i % seq.length], Math.round(x), VIEW_H - ph, pw + 1, ph);
+      const k = i % seq.length;
+      // per-panel offset aligns its measured skyline with horizonY; without
+      // measured horizons fall back to the old bottom-anchored placement
+      const y = horizons ? Math.round(horizonY - horizons[k] * ph) : VIEW_H - ph;
+      ctx.drawImage(seq[k], Math.round(x), y, pw + 1, ph);
     }
     ctx.restore();
   }
