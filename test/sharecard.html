@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8">
+<style>html,body{margin:0;padding:0;overflow:hidden}canvas{display:block}</style>
+</head>
+<body>
+<script type="module">
+import { buildShareCard } from '../js/sharecard.js';
+import { buildSprites } from '../js/sprites.js';
+
+// let the inline brand-logo data URI decode first (in-game it's long loaded
+// by the time a player shares), so this preview matches real output
+setTimeout(() => {
+  const cv = buildShareCard({
+    score: 48230, rows: 312, plugins: 19, totalPlugins: 27,
+    unlocked: 9, totalLevels: 12,
+  }, buildSprites());
+  document.body.appendChild(cv);
+  console.log('CARD READY');
+}, 200);
+</script>
+</body>
+</html>

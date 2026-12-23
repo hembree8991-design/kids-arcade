@@ -1,0 +1,13 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
+
+# local tool state
+.claude/settings.local.json
