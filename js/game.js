@@ -553,30 +553,27 @@ export class Game {
     }
   }
 
-  // Savanna panel sequence for ?skin=kratts. The panels' skies are NOT the
-  // same height (measured skylines: A ≈ 0.50, C ≈ 0.33, B ≈ 0.29, D ≈ 0.42
-  // of panel height), so each panel is drawn at its own vertical offset that
-  // puts its measured skyline on one common screen line — the seams then read
-  // as a single horizon. The line sits low in the frame (0.45 of the view)
-  // so the backdrop is sky-heavy; flat edge buffers hide the joins.
+  // Savanna backdrop for ?skin=kratts: ONE panel per level (rotated across
+  // the sheets per world/level), so panel seams never share a screen. The
+  // panel's measured horizon (fraction of panel height) is placed on a common
+  // screen line low in the frame (0.45 of the view) for sky-heavy framing,
+  // and it's zoomed wide enough that parallax scrolling never exposes the
+  // panel's far edge: needed width = viewport + (level width - viewport)*.35.
   drawSkinBackground(ctx, camX) {
     const seq = this.app.skins.savanna;
     const horizons = this.app.skins.savannaHorizons;
-    const img = seq[0];
-    const ph = Math.round(VIEW_H * 1.6);            // zoom past the view height
-    const pw = Math.round(ph * (img.width / img.height));
-    const span = pw * seq.length;
-    const start = -(((camX * 0.35) % span + span) % span);
-    const horizonY = Math.round(VIEW_H * 0.45);     // shared skyline, low framing
+    const k = (this.worldIdx + this.levelIdx) % seq.length;
+    const img = seq[k];
+    const PARALLAX = 0.35;
+    const pw = Math.ceil(VIEW_W + Math.max(0, this.W * T - VIEW_W) * PARALLAX);
+    const ph = Math.round(pw * (img.height / img.width));
+    const horizonY = Math.round(VIEW_H * 0.45);    // shared skyline, low framing
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    for (let x = start, i = 0; x < VIEW_W; x += pw, i++) {
-      const k = i % seq.length;
-      // per-panel offset aligns its measured skyline with horizonY; without
-      // measured horizons fall back to the old bottom-anchored placement
-      const y = horizons ? Math.round(horizonY - horizons[k] * ph) : VIEW_H - ph;
-      ctx.drawImage(seq[k], Math.round(x), y, pw + 1, ph);
-    }
+    // measured horizon sits on horizonY; without measured horizons fall back
+    // to bottom-anchored framing
+    const y = horizons ? Math.round(horizonY - horizons[k] * ph) : VIEW_H - ph;
+    ctx.drawImage(img, Math.round(-camX * PARALLAX), y, pw + 1, ph);
     ctx.restore();
   }
 
@@ -589,9 +586,8 @@ export class Game {
     ctx.fillStyle = grd;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-    // Wild Kratts skin: modular savanna panels (bottom-anchored, parallax
-    // .35, shuffled A→C→B→D sequence) replace the datacenter decor.
-    // Vertical climbs keep the procedural server shaft.
+    // Wild Kratts skin: one savanna panel per level (parallax .35) replaces
+    // the datacenter decor. Vertical climbs keep the procedural server shaft.
     if (this.app.skins && this.app.skins.savanna && !this.isVertical) {
       this.drawSkinBackground(ctx, camX);
       return;
