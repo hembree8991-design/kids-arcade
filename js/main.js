@@ -6,6 +6,7 @@ import { LEVELS } from './levels.js';
 import { buildSprites, drawLogoCube, drawLogoPixel, CHARACTERS } from './sprites.js';
 import { loadKidCharacters } from './charskin.js';
 import { loadKrattsSkin } from './enemyskin.js';
+import { loadCreaturePowers, POWERS } from './powerskin.js';
 import { AudioSys } from './audio.js';
 import { Input } from './input.js';
 import { Game } from './game.js';
@@ -67,7 +68,7 @@ const app = {
 
   unlocked: 0,         // highest reachable global level index (0..11)
   stats: {},           // "world-level" → { best: frames, plugins: [bool×3] }
-  carry: null,         // powers held at the flag, granted at next level start
+  carry: null,         // creature power held at the flag, granted next level
 
   get gIdx() { return this.world * 4 + this.level; },
   get key() { return `${this.world}-${this.level}`; },
@@ -96,8 +97,8 @@ const app = {
   onPlayerDead() { this.deathT = 0; },
 
   onLevelClear() {
-    // powers survive into the next level (consumed by enterLevel, one-shot)
-    this.carry = { mcp: game.player.hasMCP, index: game.player.hasIndex, big: game.player.big };
+    // the creature power survives into the next level (consumed by enterLevel, one-shot)
+    this.carry = { creature: game.player.power };
     const st = this.stats[this.key] || { plugins: [false, false, false] };
     const newRecord = st.best === undefined || game.frame < st.best;
     st.best = Math.min(st.best ?? 1e9, game.frame);
@@ -174,6 +175,11 @@ if (!activeSkin) { try { activeSkin = localStorage.getItem('tabularis-run-skin')
 if (activeSkin === 'kratts') {
   loadKrattsSkin(app).catch((e) => console.warn('kratts skin unavailable:', e));
 }
+
+// Creature-power FX strips (public/added_assets/creature_power/) load in the
+// background; anything missing keeps its procedural emblem, so gameplay —
+// including the offline smoke bot — never depends on them.
+loadCreaturePowers(app);
 
 // ------------------------------------------------------------- mobile ---
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches
@@ -312,7 +318,7 @@ function drawTextLink(str, x, y, url, { size = 8, color = PAL.cyan, bold = false
   linkHits.push({ x: x - w / 2 - pad, y: y - size / 2 - pad, w: w + pad * 2, h: size + pad * 2, url });
 }
 
-const HINT_MOVE = IS_TOUCH ? '◀ ▶ move · ▲ jump · ✦ query · ▼ ssh tunnel' : '←→ move · SPACE jump · X query · ↓ ssh tunnel · P pause';
+const HINT_MOVE = IS_TOUCH ? '◀ ▶ move · ▲ jump · ✦ power · ▼ ssh tunnel' : '←→ move · SPACE jump · X power · ↓ ssh tunnel · P pause';
 const HINT_MENU = IS_TOUCH ? '▼ select · ▲ confirm' : '↑↓ select · ENTER confirm';
 const HINT_MAP = IS_TOUCH ? '◀ ▶ choose · ▲ connect' : 'arrows: choose · ENTER: connect · ESC: back';
 const HINT_PLAY = IS_TOUCH ? '◀ ▶ move · ▲ jump' : '←→ move · SPACE jump';
@@ -376,10 +382,8 @@ function enterLevel() {
   game.loadLevel(app.world, app.level, app.checkpoint);
   if (app.carry) {
     const p = game.player;
-    if (app.carry.big) p.grow(game);
-    p.hasIndex = !!app.carry.index;
-    p.hasMCP = !!app.carry.mcp;
-    if (app.carry.big || app.carry.index || app.carry.mcp) {
+    if (app.carry.creature) {
+      p.power = app.carry.creature;
       game.floatText(p.x + p.w / 2, p.y - 14, 'SESSION RESTORED', '#34d399');
     }
     app.carry = null;
@@ -692,6 +696,13 @@ function drawHUD() {
   }
   const w = WORLDS[app.world];
   text(`${w.id} · ${game.levelName}`, VIEW_W - 6, 7, { size: 7, color: w.accent, align: 'right' });
+  // held creature power: a small colored tag under the bar
+  const pw = game.player && game.player.power;
+  if (pw && POWERS[pw]) {
+    ctx.fillStyle = 'rgba(8,9,10,0.7)';
+    ctx.fillRect(0, 13, 118, 11);
+    text(POWERS[pw].name, 6, 20, { size: 7, color: POWERS[pw].color, align: 'left' });
+  }
   ctx.restore();
 }
 
@@ -847,7 +858,8 @@ function drawControls() {
     ['←→ / A D', 'move'],
     ['SPACE / Z / ↑', 'jump'],
     ['↑ ↓ on a cable', 'climb'],
-    ['X / CTRL', 'shoot query'],
+    ['X / CTRL', 'creature power'],
+    ['↓ + X', 'power combo (croc/beaver)'],
     ['↓', 'enter ssh tunnel'],
     ['P / ESC', 'pause'],
     ['M', 'sound on/off'],
@@ -856,13 +868,13 @@ function drawControls() {
     ['stick / d-pad', 'move'],
     ['A / Y', 'jump'],
     ['▲ ▼ on a cable', 'climb'],
-    ['B / X', 'shoot query'],
-    ['d-pad ▼', 'enter ssh tunnel'],
+    ['B / X', 'creature power'],
+    ['d-pad ▼ + B/X', 'power combo'],
     ['START', 'pause / confirm'],
     ['SELECT', 'sound on/off'],
   ], PAL.violet);
 
-  text('TOUCH (mobile): ◀ ▲ ▼ ▶ d-pad (▲▼ climb) · ▲ jump · ✦ shoot · ▼ tunnel', VIEW_W / 2, 196, { size: 7, color: PAL.muted });
+  text('TOUCH (mobile): ◀ ▲ ▼ ▶ d-pad (▲▼ climb) · ▲ jump · ✦ power · ▼ tunnel', VIEW_W / 2, 196, { size: 7, color: PAL.muted });
   text(
     app.input.gamepadActive ? '● gamepad connected' : '○ no gamepad detected — press any button on it',
     VIEW_W / 2, 210,

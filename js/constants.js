@@ -10,13 +10,15 @@ export const MAX_FALL = 7;
 export const PLAYER = {
   W: 11, H: 13,
   ACCEL: 0.22, AIR_ACCEL: 0.14,
-  MAX_WALK: 1.7, MAX_INDEX: 2.45,
+  MAX_WALK: 1.7, MAX_CHEETAH: 2.45,
   FRICTION: 0.8,
-  JUMP_V: -6.7, JUMP_V_INDEX: -7.1,
+  JUMP_V: -6.7,
   JUMP_CUT: 0.45,
   CLIMB_SPD: 1.4,
   COYOTE: 6, JBUF: 7,
   STOMP_BOUNCE: -4.2,
+  STOMP_KANGAROO: -6.6,
+  GLIDE_FALL: 1.0,
   INVULN: 100,
 };
 

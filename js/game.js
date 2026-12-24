@@ -1,11 +1,12 @@
 // Core engine: level loading, tile collisions, entity interactions, camera,
 // rendering. The app (main.js) owns meta-state: lives, score, screens.
 
-import { TILE, VIEW_W, VIEW_H, SOLID, ONEWAY, CLIMB, WORLDS } from './constants.js';
+import { TILE, VIEW_W, VIEW_H, PLAYER, SOLID, ONEWAY, CLIMB, WORLDS } from './constants.js';
 import { LEVELS } from './levels.js';
+import { CREATURES, drawPowerAura, drawPowerBurst } from './powerskin.js';
 import {
   Player, Blob, Snail, Wisp, Drone, Daemon, LockGate, Boss,
-  ItemPickup, SkyDrop, Plugin, Particle, FloatText, overlap,
+  ItemPickup, SkyDrop, Plugin, Particle, FloatText, Shockwave, overlap,
 } from './entities.js';
 
 const T = TILE;
@@ -36,9 +37,12 @@ export class Game {
     this.items = [];
     this.bolts = [];
     this.orbs = [];
+    this.plats = [];    // beaver logs (temporary one-way platforms)
+    this.slashes = [];  // mantis melee arcs
     this.particles = [];
     this.texts = [];
     this.bumps = [];
+    this.powerFx = null; // one-shot grab burst { id, x, y, t }
     this.warpTs = [];
     this.flags = [];
     this.warps = data.warps || [];
@@ -143,6 +147,16 @@ export class Game {
           break;
         }
       }
+      // beaver logs: one-way too — land only when falling from above
+      if (!e.onGround) {
+        for (const pl of this.plats) {
+          if (prevBottom <= pl.y + 0.01 && e.y + e.h >= pl.y &&
+              e.x + e.w > pl.x && e.x < pl.x + pl.w) {
+            e.y = pl.y - e.h; e.vy = 0; e.onGround = true;
+            break;
+          }
+        }
+      }
     } else {
       const ty = Math.floor(e.y / T);
       let bumped = null, bestDist = 1e9;
@@ -172,8 +186,9 @@ export class Game {
         this.texts.push(new FloatText(tx * T + 8, ty * T - 6, '+1 row', '#22d3ee'));
       } else {
         this.app.audio.bump();
-        const kind = { I: 'index', M: 'mcp', R: 'scale' }[ch];
-        this.items.push(new ItemPickup(tx, ty - 1, kind));
+        // I/M/R are all "creature blocks": they grant this level's featured
+        // power (roster order = level order, see js/powerskin.js)
+        this.items.push(new ItemPickup(tx, ty - 1, this.featuredPower()));
       }
     } else if (ch === 'B') {
       this.app.audio.bump();
@@ -216,28 +231,30 @@ export class Game {
       }
     }
 
-    for (const e of this.enemies) if (e.active) e.update(this);
+    // stunned creatures (eel aura, rhino retaliation) freeze in place
+    for (const e of this.enemies) if (e.active) { if (e.stun > 0) e.stun--; else e.update(this); }
     for (const l of this.locks) l.update(this);
-    if (this.boss) this.boss.update(this);
+    if (this.boss) { if (this.boss.stun > 0) this.boss.stun--; else this.boss.update(this); }
 
-    // boss arenas: every 10s a support power-up parachutes in — always the
-    // next tier the player is missing (MCP gun first), nothing if maxed out
+    // boss arenas: every 10s a support power-up parachutes in — this level's
+    // featured creature, and nothing once the player already holds it
     if (this.isBossLevel && this.boss?.active && !this.boss.dead && !p.dead && --this.dropT <= 0) {
       this.dropT = 600;
-      const kind = !p.hasMCP ? 'mcp' : !p.big ? 'scale' : !p.hasIndex ? 'index' : null;
-      if (kind) {
+      const id = this.featuredPower();
+      if (p.power !== id) {
         const tx = Math.floor(this.cam.x / T) + 3 + Math.floor(Math.random() * (VIEW_W / T - 6));
-        this.items.push(new SkyDrop(Math.min(tx, this.W - 3), kind));
+        this.items.push(new SkyDrop(Math.min(tx, this.W - 3), id));
         this.texts.push(new FloatText(Math.min(tx, this.W - 3) * T + 8, 26, 'HOTFIX INBOUND', '#a78bfa'));
       }
     }
-    for (const arr of [this.items, this.bolts, this.orbs, this.particles, this.texts]) {
+    for (const arr of [this.items, this.bolts, this.orbs, this.plats, this.slashes, this.particles, this.texts]) {
       for (const o of arr) o.update(this);
     }
+    if (this.powerFx && ++this.powerFx.t > 40) this.powerFx = null;
     for (const b of this.bumps) b.t++;
     this.bumps = this.bumps.filter(b => b.t < 10);
     this.enemies = this.enemies.filter(e => !e.removed);
-    for (const k of ['items', 'bolts', 'orbs', 'particles', 'texts']) {
+    for (const k of ['items', 'bolts', 'orbs', 'plats', 'slashes', 'particles', 'texts']) {
       this[k] = this[k].filter(o => !o.removed);
     }
     if (this.boss?.removed) this.boss = null;
@@ -274,7 +291,9 @@ export class Game {
         // bosses survive a stomp, so the overlap lingers a few frames while
         // the bounce separates us — mercy frames keep it from reading as a hit
         if (!e.dead) p.inv = Math.max(p.inv, 22);
-        p.vy = this.app.input.held.jump ? -6.2 : -4.2;
+        // kangaroo: the tail-curl bounce launches much higher
+        p.vy = p.power === 'kangaroo' ? PLAYER.STOMP_KANGAROO
+          : (this.app.input.held.jump ? -6.2 : -4.2);
         this.spark(e.cx, e.y, '#ffffff', 5);
         if (!(e instanceof Boss)) this.shake = Math.max(this.shake, 4);
       } else {
@@ -285,6 +304,7 @@ export class Game {
       if (l.closed && overlap(l, p)) p.hurt(this);
     }
     for (const o of this.orbs) {
+      if (o.friendly) continue; // crocodile pound waves only hurt enemies
       if (overlap(o, p)) { o.removed = true; p.hurt(this); }
     }
     // player bolts vs enemies / boss
@@ -304,6 +324,18 @@ export class Game {
         this.boss.hpf = (this.boss.hpf || 0) + 0.25;
         this.spark(this.boss.cx, this.boss.y + 8, '#22d3ee', 4);
         if (this.boss.hpf >= 1) { this.boss.hpf = 0; this.boss.damage(this, 1); this.app.audio.bosshit(); }
+      }
+    }
+    // friendly crocodile shockwaves sweep up regular enemies
+    for (const o of this.orbs) {
+      if (!o.friendly) continue;
+      for (const e of this.enemies) {
+        if (!e.dead && e.active && !(e instanceof LockGate) && overlap(o, e)) {
+          e.dead = true; e.t2 = 0;
+          this.app.addScore(100);
+          this.spark(e.cx, e.y + 4, o.color, 6);
+          this.app.audio.stomp();
+        }
       }
     }
   }
@@ -425,6 +457,78 @@ export class Game {
     this.texts.push(new FloatText(x, y, text, color));
   }
 
+  // ------------------------------------------------------- powers (creatures) ---
+  // The creature power featured in this level: roster order = level order
+  // (global index 0..11 → CREATURES[0..11] in js/powerskin.js).
+  featuredPower() {
+    return CREATURES[this.worldIdx * 4 + this.levelIdx].id;
+  }
+
+  // crocodile ground-pound landing: twin friendly shockwaves + shake
+  groundPound(p) {
+    this.shake = Math.max(this.shake, 12);
+    this.app.audio.bosshit();
+    const fy = p.y + p.h - 11;
+    this.orbs.push(new Shockwave(p.x - 12, fy, -1, '#10b981', true));
+    this.orbs.push(new Shockwave(p.x + p.w, fy, 1, '#10b981', true));
+    this.dust(p.x + p.w / 2, p.y + p.h, 8);
+  }
+
+  // lion roar: kills nearby creatures, clears nearby enemy orbs, rattles boss
+  roar(p) {
+    const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+    this.shake = Math.max(this.shake, 10);
+    this.app.audio.explode();
+    this.explosion(cx, cy, '#fbbf24');
+    for (const e of this.enemies) {
+      if (e.dead || !e.active) continue;
+      if (Math.hypot(e.cx - cx, e.y + e.h / 2 - cy) < 52) {
+        e.dead = true; e.t2 = 0;
+        this.app.addScore(100);
+      }
+    }
+    for (const o of this.orbs) {
+      if (!o.friendly && Math.hypot(o.x - cx, o.y - cy) < 60) o.removed = true;
+    }
+    const b = this.boss;
+    if (b && !b.dead && b.active && Math.hypot(b.cx - cx, b.y + b.h / 2 - cy) < 70) {
+      b.stun = Math.max(b.stun, 40);
+    }
+    this.floatText(cx, p.y - 14, 'ROAR!!', '#fbbf24');
+  }
+
+  // concussive burst (rhino retaliation): stun whatever is nearby
+  stunBurst(p, radius, frames) {
+    const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+    for (const e of this.enemies) {
+      if (e.dead || !e.active) continue;
+      if (Math.hypot(e.cx - cx, e.y + e.h / 2 - cy) < radius) {
+        e.stun = Math.max(e.stun, frames);
+        this.spark(e.cx, e.y, '#fde047', 3);
+      }
+    }
+  }
+
+  // electric eel aura pulse: stuns nearby creatures; bosses resist the shock
+  eelPulse(p) {
+    const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+    let hit = false;
+    for (const e of this.enemies) {
+      if (e.dead || !e.active) continue;
+      if (Math.hypot(e.cx - cx, e.y + e.h / 2 - cy) < 48) {
+        e.stun = Math.max(e.stun, 70);
+        this.spark(e.cx, e.y, '#fde047', 3);
+        hit = true;
+      }
+    }
+    const b = this.boss;
+    if (b && !b.dead && b.active && Math.hypot(b.cx - cx, b.y + b.h / 2 - cy) < 56) {
+      b.stun = Math.max(b.stun, 20);
+      hit = true;
+    }
+    if (hit) this.app.audio.warp();
+  }
+
   // ----------------------------------------------------------------- draw ---
   draw(ctx) {
     const world = WORLDS[this.worldIdx];
@@ -437,14 +541,19 @@ export class Game {
     ctx.translate(-camX, -camY);
 
     this.drawTiles(ctx, world, camX, camY);
+    drawPowerAura(this, ctx, 'behind');
     for (const l of this.locks) l.draw(this, ctx);
     for (const it of this.items) it.draw(this, ctx);
+    for (const pl of this.plats) pl.draw(this, ctx);
     for (const e of this.enemies) if (e.active || e.x < camX + VIEW_W + 64) e.draw(this, ctx);
     if (this.boss) this.boss.draw(this, ctx);
     this.player.draw(this, ctx);
+    drawPowerAura(this, ctx, 'over');
+    for (const s of this.slashes) s.draw(this, ctx);
     for (const b of this.bolts) b.draw(this, ctx);
     for (const o of this.orbs) o.draw(this, ctx);
     for (const pt of this.particles) pt.draw(this, ctx);
+    drawPowerBurst(this, ctx);
     for (const t of this.texts) t.draw(this, ctx);
 
     ctx.restore();

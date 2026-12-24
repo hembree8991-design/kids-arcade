@@ -2,6 +2,7 @@
 // where g is the Game instance.
 
 import { GRAVITY, MAX_FALL, PLAYER, TILE, WORLDS } from './constants.js';
+import { POWERS, drawPowerIcon } from './powerskin.js';
 
 const overlap = (a, b) =>
   a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -28,9 +29,11 @@ export class Player {
     this.face = 1;
     this.onGround = false;
     this.coyote = 0; this.jbuf = 0;
-    this.big = false;
-    this.hasIndex = false; this.hasMCP = false;
-    this.inv = 0; this.shootCd = 0;
+    this.power = null;        // creature power id (js/powerskin.js), null = none
+    this.airJump = 0;         // tree frog: air jumps left
+    this.dashT = 0;           // spider monkey: dash frames (no gravity)
+    this.pounding = false;    // crocodile: slam committed, awaiting landing
+    this.inv = 0; this.fireCd = 0;
     this.dead = false; this.deadT = 0;
     this.anim = 0;
     this.squash = 0;
@@ -47,7 +50,8 @@ export class Player {
     }
     if (this.frozen) return;
     const inp = g.app.input;
-    const maxSpd = this.hasIndex ? PLAYER.MAX_INDEX : PLAYER.MAX_WALK;
+    const pow = this.power;
+    const maxSpd = pow === 'cheetah' ? PLAYER.MAX_CHEETAH : PLAYER.MAX_WALK;
     const acc = this.onGround ? PLAYER.ACCEL : PLAYER.AIR_ACCEL;
     if (inp.held.left) { this.vx = Math.max(this.vx - acc, -maxSpd); this.face = -1; }
     else if (inp.held.right) { this.vx = Math.min(this.vx + acc, maxSpd); this.face = 1; }
@@ -68,9 +72,16 @@ export class Player {
     if (!this.climbing) {
       if (inp.pressed.jump) this.jbuf = PLAYER.JBUF;
       if (this.jbuf > 0 && this.coyote > 0) {
-        this.vy = this.hasIndex ? PLAYER.JUMP_V_INDEX : PLAYER.JUMP_V;
+        this.vy = PLAYER.JUMP_V;
         this.coyote = 0; this.jbuf = 0;
+        this.airJump = pow === 'treefrog' ? 1 : 0;
         g.app.audio.jump();
+      } else if (this.jbuf > 0 && !this.onGround && this.airJump > 0) {
+        // tree frog: one extra leap while airborne
+        this.vy = PLAYER.JUMP_V * 0.9;
+        this.airJump--; this.coyote = 0; this.jbuf = 0;
+        g.app.audio.jump();
+        g.spark(this.x + this.w / 2, this.y + this.h, '#34d399', 5);
       }
       if (this.jbuf > 0) this.jbuf--;
       if (!inp.held.jump && this.vy < -2.4) this.vy = -2.4;
@@ -87,10 +98,30 @@ export class Player {
         if (Math.abs(cc) > 0.4) this.x += Math.sign(cc) * Math.min(0.8, Math.abs(cc));
       }
       this.anim += 3;
+    } else if (this.dashT > 0) {
+      // spider monkey air-dash: float flat, trail sparks
+      this.dashT--;
+      this.vy = 0;
+      if (g.frame % 2 === 0) g.spark(this.x + this.w / 2, this.y + this.h / 2, '#c084fc', 1);
     } else {
       this.vy = Math.min(this.vy + GRAVITY, MAX_FALL);
+      if (this.pounding) {
+        this.vy = 9; // crocodile slam outpaces gravity
+      } else if (pow === 'falcon' && !this.onGround && inp.held.jump && this.vy > 0) {
+        // falcon glide: hold jump while falling for a slow, wide descent
+        this.vy = Math.min(this.vy, PLAYER.GLIDE_FALL);
+        if (g.frame % 7 === 0) {
+          g.spark(this.x + this.w / 2 - this.face * 7, this.y + this.h / 2, '#38bdf8', 1);
+        }
+      }
     }
     g.moveEntity(this, true);
+    if (this.onGround) this.airJump = 0;
+    if (this.pounding && this.onGround) {
+      // crocodile: the slam lands as two friendly shockwaves
+      this.pounding = false;
+      g.groundPound(this);
+    }
     this.coyote = this.climbing ? 0 : (this.onGround ? PLAYER.COYOTE : Math.max(0, this.coyote - 1));
 
     // game feel: landing squash + dust, run dust
@@ -103,44 +134,74 @@ export class Player {
       g.dust(this.x + this.w / 2 - this.face * 6, this.y + this.h, 1);
     }
 
-    if (this.shootCd > 0) this.shootCd--;
-    if (this.hasMCP && inp.pressed.fire && this.shootCd === 0 && g.bolts.length < 2) {
-      g.bolts.push(new Bolt(this.x + this.w / 2, this.y + 4, this.face));
-      this.shootCd = 16;
-      g.app.audio.shoot();
-    }
+    if (this.fireCd > 0) this.fireCd--;
+    if (inp.pressed.fire) this.usePower(g, inp);
     if (this.inv > 0) this.inv--;
+    // electric eel: a stunning pulse rolls off the aura every ~2s
+    if (pow === 'eel' && g.frame % 110 === 0) g.eelPulse(this);
     this.anim += Math.abs(this.vx) * 0.6;
   }
 
-  grow(g) {
-    if (this.big) return false;
-    this.big = true;
-    this.y -= 2; this.h = 15;
-    return true;
-  }
-
-  shrink() {
-    if (!this.big) return;
-    this.big = false;
-    this.y += 2; this.h = PLAYER.H;
+  // Fire-button behavior for the held creature power (passives do nothing).
+  usePower(g, inp) {
+    const pow = this.power;
+    if (!pow || this.fireCd > 0) return;
+    const fx = this.x + this.w / 2 + this.face * 6;
+    const fy = this.y + 4;
+    if (pow === 'archerfish') {
+      if (g.bolts.length < 2) {
+        g.bolts.push(new Bolt(fx, fy, this.face));
+        this.fireCd = 16;
+        g.app.audio.shoot();
+      }
+    } else if (pow === 'spidermonkey') {
+      this.vx = this.face * 5.2;
+      this.dashT = 12;
+      this.fireCd = 34;
+      g.app.audio.warp();
+      g.spark(this.x + this.w / 2, this.y + this.h / 2, '#c084fc', 6);
+    } else if (pow === 'crocodile') {
+      // ground pound only commits in the air, with Down held
+      if (!this.onGround && inp.held.down) {
+        this.pounding = true;
+        this.vy = 3;
+        this.fireCd = 20;
+        g.app.audio.shoot();
+      }
+    } else if (pow === 'beaver') {
+      if (inp.held.down) {
+        // a fresh log lands just below the feet, a step ahead
+        g.plats.push(new LogPlat(this.x + this.w / 2 + this.face * 18, this.y + this.h + 4));
+        this.fireCd = 40;
+        g.app.audio.bump();
+        g.spark(this.x + this.w / 2 + this.face * 18, this.y + this.h + 4, '#d97706', 5);
+      }
+    } else if (pow === 'lion') {
+      g.roar(this);
+      this.fireCd = 150;
+    } else if (pow === 'mantis') {
+      g.slashes.push(new Slash(this));
+      this.fireCd = 18;
+      g.app.audio.shoot();
+    }
   }
 
   hurt(g) {
     if (this.inv > 0 || this.dead || this.frozen) return;
-    if (this.hasMCP) {
-      this.hasMCP = false; this.inv = PLAYER.INVULN;
-      g.app.audio.hurt();
-      g.floatText(this.x, this.y - 12, 'MCP DISCONNECTED', '#a78bfa');
-    } else if (this.hasIndex) {
-      this.hasIndex = false; this.inv = PLAYER.INVULN;
-      g.app.audio.hurt();
-      g.floatText(this.x, this.y - 12, 'INDEX DROPPED', '#fde047');
-    } else if (this.big) {
-      this.shrink();
+    if (this.power === 'rhino') {
+      // rhino hide: the hit is absorbed, the power survives — plus a
+      // retaliation burst that stuns whatever touched it
       this.inv = PLAYER.INVULN;
       g.app.audio.hurt();
-      g.floatText(this.x, this.y - 12, 'DOWNSCALED...', '#34d399');
+      g.shake = Math.max(g.shake, 8);
+      g.floatText(this.x, this.y - 12, 'RHINO HIDE — hit absorbed', '#94a3b8');
+      g.stunBurst(this, 44, 70);
+    } else if (this.power) {
+      const def = POWERS[this.power];
+      this.power = null;
+      this.inv = PLAYER.INVULN;
+      g.app.audio.hurt();
+      g.floatText(this.x, this.y - 12, `${def.name} POWER LOST`, def.color);
     } else {
       this.die(g);
     }
@@ -169,20 +230,10 @@ export class Player {
     const kid = S.k !== undefined;
     const dw = kid ? img.width * S.k : 16;
     const dh = kid ? img.height * S.k : 14;
-    const dx = this.x + this.w / 2 - dw / 2;
-    const dy = this.y + this.h - dh;
-    if (this.hasIndex) {
-      ctx.save();
-      ctx.globalAlpha = 0.25 + Math.sin(g.frame / 6) * 0.1;
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(Math.round(dx) - 1, Math.round(dy), Math.round(dw) + 2, Math.round(dh));
-      ctx.restore();
-    }
-    // squash on landing, stretch while rising; bigger when scaled up
-    const base = this.big ? 1.3 : 1;
-    let sx = base, sy = base;
-    if (this.squash > 0) { const k = this.squash / 8; sx = base * (1 + 0.3 * k); sy = base * (1 - 0.35 * k); }
-    else if (!this.onGround && this.vy < -2.5) { sx = base * 0.85; sy = base * 1.12; }
+    // squash on landing, stretch while rising
+    let sx = 1, sy = 1;
+    if (this.squash > 0) { const k = this.squash / 8; sx = 1 + 0.3 * k; sy = 1 - 0.35 * k; }
+    else if (!this.onGround && this.vy < -2.5) { sx = 0.85; sy = 1.12; }
     ctx.save();
     ctx.imageSmoothingEnabled = kid; // cartoon downscale wants smoothing
     ctx.translate(Math.round(this.x + this.w / 2), Math.round(this.y + this.h));
@@ -190,12 +241,6 @@ export class Player {
     if (kid) ctx.drawImage(img, -dw / 2, -dh, dw, dh);
     else ctx.drawImage(img, -8, -14);
     ctx.restore();
-    if (this.hasMCP) {
-      const a = g.frame / 9;
-      ctx.fillStyle = '#a78bfa';
-      ctx.fillRect(Math.round(dx + dw / 2 + Math.cos(a) * dw * 0.7),
-        Math.round(dy + dh * 0.45 + Math.sin(a) * dh * 0.4), 2, 2);
-    }
   }
 }
 
@@ -208,6 +253,7 @@ class Enemy {
     this.active = false;
     this.hitWall = false;
     this.t = 0;
+    this.stun = 0; // electric eel aura / rhino retaliation freeze
     this.stompable = true;
     this.onGround = false;
   }
@@ -607,11 +653,12 @@ export class Orb {
   }
 }
 
-// Ground shockwave from a boss slam — rides along the floor; jump it.
+// Ground shockwave — boss slam (hostile) or crocodile ground pound
+// (friendly=true: hurts enemies, ignores the player).
 export class Shockwave {
-  constructor(x, y, dir, color = '#f59e0b') {
+  constructor(x, y, dir, color = '#f59e0b', friendly = false) {
     this.x = x; this.y = y; this.w = 12; this.h = 11;
-    this.dir = dir; this.color = color;
+    this.dir = dir; this.color = color; this.friendly = friendly;
     this.t = 0; this.removed = false;
   }
   update(g) {
@@ -637,27 +684,95 @@ export class Shockwave {
   }
 }
 
-// ----------------------------------------------------------------- items ---
-function grantPower(g, x, y, kind) {
-  g.app.audio.powerup();
-  if (kind === 'index') {
-    g.player.hasIndex = true;
-    g.floatText(x, y - 10, 'INDEX! queries run faster', '#fde047');
-  } else if (kind === 'scale') {
-    if (g.player.grow(g)) g.floatText(x, y - 10, 'VERTICAL SCALING! server upgraded', '#34d399');
-    else g.floatText(x, y - 10, 'already at max capacity +500', '#34d399');
-  } else {
-    g.player.hasMCP = true;
-    g.floatText(x, y - 10, 'MCP AGENT ONLINE — press X', '#a78bfa');
+// Mantis slash: a short-lived melee arc in front of the player.
+export class Slash {
+  constructor(p) {
+    this.face = p.face;
+    this.w = 18; this.h = p.h + 8;
+    this.x = p.face > 0 ? p.x + p.w : p.x - this.w;
+    this.y = p.y - 4;
+    this.hitBoss = false;
+    this.t = 0; this.removed = false;
   }
+  update(g) {
+    this.t++;
+    if (this.t > 12) { this.removed = true; return; }
+    for (const e of g.enemies) {
+      if (e.dead || !e.active || e instanceof LockGate) continue;
+      if (overlap(this, e)) {
+        e.dead = true; e.t2 = 0;
+        g.app.addScore(100);
+        g.spark(e.cx, e.y + 4, '#4ade80', 6);
+        g.app.audio.stomp();
+      }
+    }
+    const b = g.boss;
+    if (b && !b.dead && b.active && !this.hitBoss && overlap(this, b)) {
+      this.hitBoss = true;
+      b.stun = Math.max(b.stun, 30);
+      b.damage(g, 1);
+      g.app.audio.bosshit();
+    }
+  }
+  draw(g, ctx) {
+    const k = this.t / 12;
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = 2;
+    const cx = this.x + this.w / 2, cy = this.y + this.h / 2;
+    for (const off of [-5, 0, 5]) {
+      ctx.beginPath();
+      if (this.face > 0) ctx.arc(cx - 7, cy + off, 7 + k * 9, -0.7, 0.7);
+      else ctx.arc(cx + 7, cy + off, 7 + k * 9, Math.PI - 0.7, Math.PI + 0.7);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+// Beaver log: a temporary one-way platform you can land on from above.
+export class LogPlat {
+  constructor(cx, topY) {
+    this.w = 30; this.h = 4;
+    this.x = Math.round(cx - this.w / 2);
+    this.y = Math.round(topY);
+    this.t = 0; this.life = 320; this.removed = false;
+  }
+  update(g) {
+    this.t++;
+    if (this.t >= this.life) this.removed = true;
+  }
+  draw(g, ctx) {
+    if (this.t > this.life - 60 && this.t % 8 < 4) return; // about to rot away
+    const x = Math.round(this.x), y = Math.round(this.y);
+    ctx.fillStyle = '#92400e';
+    ctx.fillRect(x, y, this.w, this.h);
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(x, y, this.w, 2);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(x + this.w - 3, y, 2, this.h); // end grain
+  }
+}
+
+// ----------------------------------------------------------------- items ---
+function grantPower(g, x, y, id) {
+  g.app.audio.powerup();
+  const def = POWERS[id];
+  g.player.power = id;
+  g.player.airJump = 0;
+  // the strip cycle plays once here as a grab burst, then loops as the aura
+  g.powerFx = { id, x: x + 7, y: y + 16, t: 0 };
+  g.spark(x + 7, y + 7, def.color, 8);
+  g.floatText(x, y - 10, def.hint, def.color);
   g.app.addScore(500);
 }
 
 export class ItemPickup {
-  constructor(tx, ty, kind) {
+  constructor(tx, ty, id) {
     this.x = tx * TILE; this.y = ty * TILE;
     this.w = 14; this.h = 14;
-    this.kind = kind; // 'index' | 'scale' | 'mcp'
+    this.kind = id; // creature power id
     this.t = 0; this.removed = false;
     this.riseFrom = this.y + 14;
   }
@@ -671,8 +786,14 @@ export class ItemPickup {
   draw(g, ctx) {
     const rise = Math.min(1, this.t / 18);
     const y = this.riseFrom + (this.y - this.riseFrom) * rise + (rise === 1 ? Math.sin(this.t / 12) * 2 : 0);
-    const img = { index: g.app.sprites.indexItem, scale: g.app.sprites.scaleItem, mcp: g.app.sprites.mcpItem }[this.kind];
-    drawSprite(ctx, img, this.x + 1, y);
+    ctx.save();
+    ctx.globalAlpha = 0.2 + Math.sin(this.t / 9) * 0.08;
+    ctx.fillStyle = POWERS[this.kind].color;
+    ctx.beginPath();
+    ctx.arc(this.x + 7, y + 7, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    drawPowerIcon(g, ctx, this.kind, this.x + 1, y, 13);
   }
 }
 
@@ -708,9 +829,8 @@ export class SkyDrop {
   }
   draw(g, ctx) {
     if (this.landed && this.t > 1050 && this.t % 8 < 4) return; // about to despawn
-    const img = { index: g.app.sprites.indexItem, scale: g.app.sprites.scaleItem, mcp: g.app.sprites.mcpItem }[this.kind];
     const sway = this.landed ? 0 : Math.sin(this.t / 16) * 2;
-    drawSprite(ctx, img, this.x + 1 + sway, this.y);
+    drawPowerIcon(g, ctx, this.kind, this.x + 1 + sway, this.y, 13);
     if (!this.landed) {
       const cx = this.x + this.w / 2 + sway;
       ctx.save();

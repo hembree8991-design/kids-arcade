@@ -28,9 +28,7 @@ pixel art and procedural chiptune audio (WebAudio). The entire game is this fold
 | 3 worlds | SQLite → MySQL → PostgreSQL |
 | Coins | Data rows (`ROWS` counter, 100 rows = +1 connection) |
 | `?` blocks | `NULL` cells — bump them to resolve their value |
-| Power-up: Vertical Scaling | RAM stick — grow Mario-style, absorb one hit |
-| Power-up: Index | Faster run, higher jump |
-| Power-up: MCP Agent | Press X to shoot queries |
+| Power-up: Creature powers | 12 animals, one per level — Cheetah speed, Falcon glide, Rhino shield, Tree Frog double jump, Archerfish water jet, Spider Monkey dash, Crocodile ground pound, Electric Eel stun aura, Kangaroo bounce, Beaver log platform, Lion roar, Mantis slash |
 | Checkpoints | `BEGIN;` — death is a `ROLLBACK` |
 | Level end | `COMMIT;` flag |
 | Warp pipes | SSH tunnels |
@@ -60,9 +58,9 @@ The source is plain ESM, so any static server also works without a build
 
 ## Controls
 
-- **←/→** (or A/D) move · **Space/Z/↑** jump · **X** shoot query (with MCP power-up)
+- **←/→** (or A/D) move · **Space/Z/↑** jump · **X** creature power (each level's animal does something different — ↓+X combos for Crocodile/Beaver)
 - **↓** enter SSH tunnel · **P/ESC** pause · **M** mute
-- **Gamepad** (standard mapping): stick/d-pad move, **A/Y** jump, **B/X** shoot,
+- **Gamepad** (standard mapping): stick/d-pad move, **A/Y** jump, **B/X** power,
   **Start** pause/confirm, **Select** mute — see the in-game CONTROLS screen
 
 ### Mobile

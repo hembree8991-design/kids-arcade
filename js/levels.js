@@ -1,7 +1,8 @@
 // Level definitions. Maps are built with a small grid builder so coordinates
 // stay exact. Tile legend:
 //   '#' ground   'B' brick      'b' used block   '?' coin block
-//   'I' index block  'M' mcp block  'R' vertical-scaling block  '=' one-way platform
+//   'I' 'M' 'R' creature-power blocks (grant the level's featured creature)
+//   '=' one-way platform
 //   '^' spikes   'T' ssh tunnel top  '|' tunnel body   'H' climbable cable
 //   'o' coin (data row)  'F' commit flag  'K' BEGIN checkpoint  'S' start
 //   enemies: 'g' corrupt blob  's' slow query  'f' null wisp  'l' lock gate

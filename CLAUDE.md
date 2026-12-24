@@ -24,8 +24,9 @@ Live at **https://game.tabularis.dev** (own subdomain, static hosting,
   art; regenerate it by downscaling `logo.png` from the tabularis-website
   repo. `drawLogoCube` (fully procedural) stays as the load-time fallback.
   **Second exception:** optional reskin sheets in `public/added_assets/`
-  (kid photos, Zachbot enemies, savanna panels) are green-screen JPEGs
-  chroma-keyed at runtime by `charskin.js`/`enemyskin.js` — opt-in only, and
+  (kid photos, Zachbot enemies, savanna panels, creature-power FX strips)
+  are green-screen JPEGs chroma-keyed at runtime by
+  `charskin.js`/`enemyskin.js`/`powerskin.js` — opt-in only, and
   every failure path falls back to the procedural art, so the smoke bot,
   share card and offline play never depend on them.
 - **Marketing hooks must survive every change:**
@@ -56,8 +57,9 @@ public/           static assets copied verbatim to dist:
   og.png          social card → regenerate via test/og.html (1200×630 shot)
   icon-192/512    PWA icons   → regenerate via test/icon.html
   added_assets/   optional skin sheets (kid photos, Zachbot enemies, savanna
-                  panels) — chroma-keyed at runtime; the game runs fine,
-                  fully procedural, without any of them
+                  panels, creature_power/ FX strips) — chroma-keyed at
+                  runtime; the game runs fine, fully procedural, without any
+                  of them
 .github/workflows/ci.yml  on push to main: validators + smoke bot, then
                   vite build + deploy to GitHub Pages
 js/constants.js   palette, physics tuning, URLS, WORLDS, SOLID tile set
@@ -73,6 +75,9 @@ js/charskin.js    optional kid-character sheets (added_assets/*.jpeg):
 js/enemyskin.js   ?skin=kratts: Zachbot enemy sheets + savanna backdrop
                   panels (added_assets/), same chroma-key pipeline, measured
                   fractional frame rects (resolution-independent)
+js/powerskin.js   creature-power roster (12 animals, one per level) +
+                  FX strip loader/slicer (added_assets/creature_power/) with
+                  procedural emblem fallbacks; aura/icon/burst draw helpers
 js/game.js        engine: collisions, camera, interactions, background, render
 js/main.js        app shell: state machine, screens, HUD, save, share, mobile
 js/sharecard.js   score-card renderer (canvas → PNG)
@@ -120,7 +125,7 @@ test/             validators (node) + browser harnesses (chromium headless)
 ```
 '#' ground   'B' brick   'b' used block   '=' one-way platform   '^' spikes
 'H' climbable cable (hold Up/Down to climb; jump key detaches)
-'?' coin block   'I' index block   'M' mcp block   'R' vertical-scaling block
+'?' coin block   'I' 'M' 'R' creature-power blocks
 'T' ssh tunnel top (warp)  '|' tunnel body   'o' coin   'F' commit flag
 'K' BEGIN checkpoint   'S' start   'D' boss spawn   'p' hidden plugin
 enemies: 'g' blob  's' slow query  'f' wisp  'v' drone  'w' daemon  'l' lock gate
@@ -139,16 +144,29 @@ the smoke bot all branch on it).
   a full-speed jump crosses row-11 height ~3.5 tiles out). **Max step up 4.**
 - Vertical climbs: overlapping one-way platform spans, **rise 3, horizontal
   overlap ≥2 columns** — you jump up *through* the span above.
-- Lock-gate passages are 1 tile (16px); player hitbox is 13px (15px when
-  big) — never make the big hitbox ≥16px.
+- Lock-gate passages are 1 tile (16px); player hitbox is 13px (always —
+  the old "big" state is gone).
 - Blocks need a standable floor 2–5 rows below them to be bumpable.
-- Damage chain: MCP → Index → Big (Vertical Scaling) → death. Stomps judge
-  "from above" using previous-frame positions (prevFeet vs prevTop) and
+- Damage chain: Power → death. One hit drops the creature; the next kills.
+  Rhino is the exception: it absorbs the hit, keeps the power, and fires a
+  stunning retaliation burst. Stomps judge "from above" using previous-frame
+  positions (prevFeet vs prevTop) and
   *relative* vertical velocity so head-on closure can't read as a side hit;
   stomping an enemy that survives (bosses) grants 22 mercy frames so the
-  lingering overlap can't hurt. Boss: stomp = 1 hp, MCP bolt = ¼.
-- Boss arenas: while the boss lives, every 10s a `SkyDrop` parachutes in the
-  next power tier the player is missing (MCP gun first), nothing if maxed.
+  lingering overlap can't hurt. Boss: stomp = 1 hp, bolt = ¼.
+- Creature powers (replaces the old Index/Scaling/MCP tier system): one
+  featured creature per level, roster order in `js/powerskin.js` = level
+  order: 1 Cheetah (speed), 2 Falcon (hold jump to glide), 3 Rhino (absorb
+  one hit), 4 Tree Frog (double jump), 5 Archerfish (X water jet),
+  6 Spider Monkey (X air-dash), 7 Crocodile (↓+X in air = ground-pound
+  shockwaves), 8 Electric Eel (stunning aura; bosses resist), 9 Kangaroo
+  (stomps bounce higher), 10 Beaver (↓+X temporary log platform),
+  11 Lion (X roar AOE), 12 Mantis (X melee slash). Grabbing a power plays
+  the strip's 6-frame cycle once as a burst, then loops as a soft aura
+  (`drawPowerAura`; layers behind/around/over the player). Power survives
+  the COMMIT flag via `carry = { creature }`.
+- Boss arenas: while the boss lives, every 10s a `SkyDrop` parachutes in —
+  this level's featured creature — nothing if the player already holds it.
 - Boss sprites: W1 = SQLite hummingbird (no animal mascot, so the
   "light as a feather" logo → a tiny, fast, embedded-everywhere bird),
   W2 = MySQL dolphin, W3 = PostgreSQL elephant — all dedicated grids in
@@ -231,7 +249,12 @@ Raw source (no build) has no env → analytics stays off, so the test suite and
   levels + boss). 3-3 "WAL ascent" is the vertical climb. Bosses: TABLE LOCK
   (3 hp), REPLICATION LAG (4), THE DEADLOCK (5) — W2+ throw orbs.
 - 27 hidden plugins (3 per regular level) — `TOTAL_PLUGINS` in main.js.
-- 35 bump blocks; one 'R' (Vertical Scaling RAM stick) per regular level.
+- 35 bump blocks; 'I'/'M'/'R' blocks grant the level's featured creature
+  power (see js/powerskin.js).
+- 12 creature powers, one per level; FX strips in
+  `public/added_assets/creature_power/<id>.jpeg` (6-frame green-screen
+  strips, keyed at runtime; procedural emblems when missing — tree frog has
+  no art yet). Loading lives in `js/powerskin.js`.
 - `FACTS` array in main.js: real product facts shown on clear screens.
 - Background ambience lives in `Game.drawBackground`: parallax datacenter
   (rack skyline + LEDs, patrol drones, data conduits, motes; vertical levels
