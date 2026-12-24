@@ -98,7 +98,7 @@ const app = {
     // powers survive into the next level (consumed by enterLevel, one-shot)
     this.carry = {
       mcp: game.player.hasMCP, index: game.player.hasIndex, big: game.player.big,
-      powers: [...game.player.powers],
+      powers: [...game.player.powers], outfit: game.player.outfit,
     };
     const st = this.stats[this.key] || { plugins: [false, false, false] };
     const newRecord = st.best === undefined || game.frame < st.best;
@@ -367,6 +367,7 @@ function enterLevel() {
     p.hasIndex = !!app.carry.index;
     p.hasMCP = !!app.carry.mcp;
     p.powers = new Set(app.carry.powers || []);
+    p.outfit = app.carry.outfit || null;
     if (app.carry.big || app.carry.index || app.carry.mcp || p.powers.size) {
       game.floatText(p.x + p.w / 2, p.y - 14, 'SESSION RESTORED', '#34d399');
     }

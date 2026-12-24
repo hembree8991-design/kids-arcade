@@ -5,7 +5,7 @@ import { TILE, VIEW_W, VIEW_H, SOLID, ONEWAY, CLIMB, WORLDS, PLAYER, CREATURES }
 import { LEVELS } from './levels.js';
 import {
   Player, Blob, Snail, Wisp, Drone, Daemon, LockGate, Boss,
-  ItemPickup, SkyDrop, Plugin, Particle, FloatText, Ring, overlap,
+  ItemPickup, SkyDrop, Plugin, Particle, FloatText, Ring, Streak, overlap,
 } from './entities.js';
 
 const T = TILE;
@@ -42,6 +42,7 @@ export class Game {
     this.bolts = [];
     this.orbs = [];
     this.particles = [];
+    this.streaks = [];
     this.texts = [];
     this.rings = [];
     this.bumps = [];
@@ -300,13 +301,13 @@ export class Game {
         this.texts.push(new FloatText(Math.min(tx, this.W - 3) * T + 8, 26, 'HOTFIX INBOUND', '#a78bfa'));
       }
     }
-    for (const arr of [this.items, this.bolts, this.orbs, this.particles, this.texts, this.rings]) {
+    for (const arr of [this.items, this.bolts, this.orbs, this.particles, this.streaks, this.texts, this.rings]) {
       for (const o of arr) o.update(this);
     }
     for (const b of this.bumps) b.t++;
     this.bumps = this.bumps.filter(b => b.t < 10);
     this.enemies = this.enemies.filter(e => !e.removed);
-    for (const k of ['items', 'bolts', 'orbs', 'particles', 'texts', 'rings']) {
+    for (const k of ['items', 'bolts', 'orbs', 'particles', 'streaks', 'texts', 'rings']) {
       this[k] = this[k].filter(o => !o.removed);
     }
     if (this.boss?.removed) this.boss = null;
@@ -491,6 +492,12 @@ export class Game {
     }
   }
 
+  // animal-suit motion trail: one streak at the heels (Player.update)
+  streak(x, y, dir, color, len, life) {
+    if (this.streaks.length > 40) this.streaks.shift();
+    this.streaks.push(new Streak(x, y, dir, color, len, life));
+  }
+
   explosion(x, y, color) {
     for (let i = 0; i < 26; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -519,6 +526,7 @@ export class Game {
     for (const it of this.items) it.draw(this, ctx);
     for (const e of this.enemies) if (e.active || e.x < camX + VIEW_W + 64) e.draw(this, ctx);
     if (this.boss) this.boss.draw(this, ctx);
+    for (const s of this.streaks) s.draw(this, ctx); // motion trails sit behind
     this.player.draw(this, ctx);
     for (const b of this.bolts) b.draw(this, ctx);
     for (const o of this.orbs) o.draw(this, ctx);

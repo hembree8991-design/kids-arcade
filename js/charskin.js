@@ -28,8 +28,11 @@ const POSE_MAP = [
 
 // Works from a raw static server (public/added_assets/…) and from Vite
 // (public/ contents are served at the root), whichever the page is under.
+// Absolute paths first so the sheet is found from any page depth (test/
+// harnesses too), then the relative variants as a file://-style fallback.
 async function loadSheet(file) {
-  for (const url of [`added_assets/${file}`, `public/added_assets/${file}`]) {
+  for (const url of [`/added_assets/${file}`, `/public/added_assets/${file}`,
+    `added_assets/${file}`, `public/added_assets/${file}`]) {
     try {
       const res = await fetch(url);
       if (res.ok) return await createImageBitmap(await res.blob());

@@ -103,12 +103,24 @@ test/             validators (node) + browser harnesses (chromium headless)
   contact); eagle = press ↓ mid-air (dive-bomb); elephant = stomp
   shockwave; lion = fire key without MCP (radial roar, skips bosses);
   chameleon = daemons stop dive targeting you.
-- Powers are visualized with per-frame animations (`Player.drawPowerFx` in
-  entities.js): cheetah speed lines, beating owl glide wings, eagle swept
-  dive wings, hummingbird wing-blur, kangaroo charge ring, frog kick dashes,
-  squirrel kick-off arc (via the `wjT` timer), rhino horn + churn lines,
-  spinning turtle shell, chameleon camo pulse. Roar / stomp shockwave /
+- Creature FX are gated to active use only (`Player.drawPowerFx` in
+  entities.js): owl glide wings only while falling, hummingbird wing-blur
+  only for a few frames after a flutter tap (`flutterT` timer), kangaroo
+  ring only after the air jump fires (`airJumpT` timer); frog kick dashes,
+  squirrel kick-off arc (via the `wjT` timer), eagle swept dive wings,
+  spinning turtle shell, rhino horn all stay. Cheetah / rhino charge /
+  turtle slide spawn world-space `Streak` particles at the heels
+  (`Game.streaks`, drawn before the player) instead of screen-space lines;
+  the Index block glow is static (no pulse). Roar / stomp shockwave /
   power grants emit expanding `Ring` effects (`Game.rings`).
+- Animal outfits (`js/animalSkins.js`): grabbing a creature power sets
+  `player.outfit` to its id (latest wins, cleared on death, snapshotted in
+  `app.carry` / restored in `enterLevel`). `Player.draw` recolors ANY
+  sprite (photo kids + pixel heroes) through `getSuit(base, id)` — lazy,
+  cached per character×creature: creature color blend + pattern (spots /
+  feathers / plates / scales) over the original silhouette. Cosmetic only
+  (powers still stack mechanically) and in-level only — char select and
+  share card stay normal.
 - Entity activation is by camera proximity (horizontal normally, vertical in
   climb levels).
 

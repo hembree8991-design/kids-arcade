@@ -2,6 +2,7 @@
 // where g is the Game instance.
 
 import { GRAVITY, MAX_FALL, PLAYER, TILE, WORLDS, CREATURES } from './constants.js';
+import { getSuit } from './animalSkins.js';
 
 const overlap = (a, b) =>
   a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -33,8 +34,13 @@ export class Player {
     // creature powers (pure buffs, ids from CREATURES). Not part of the
     // damage chain: hits never strip them, only death (and level restart).
     this.powers = new Set();
+    // animal suit: cosmetic look of the LAST creature power grabbed (null =
+    // normal character). Powers still stack as buffs; only the look follows.
+    this.outfit = null;
     this.airJumps = 0; this.flutters = 0; this.varJump = false;
     this.wjT = 0; // wall-jump trail animation timer
+    this.flutterT = 0; // hummingbird wing-blur burst after a flutter
+    this.airJumpT = 0; // kangaroo ring burst after an air jump
     this.charging = false; this.sliding = false; this.diving = false; this.gliding = false;
     this.inv = 0; this.shootCd = 0;
     this.dead = false; this.deadT = 0;
@@ -100,10 +106,12 @@ export class Player {
         if (P.has('kangaroo') && this.airJumps > 0) {
           this.vy = jumpV * 0.92; this.airJumps--; this.jbuf = 0;
           this.varJump = true;
+          this.airJumpT = 16; // brief ring burst — the FX marks the jump used
           g.app.audio.jump();
         } else if (P.has('hummingbird') && this.flutters < PLAYER.FLUTTER_MAX) {
           this.vy = PLAYER.FLUTTER_VY; this.flutters++; this.jbuf = 0;
           this.varJump = false;
+          this.flutterT = 14; // wing-blur only right after the flutter
           g.spark(this.x + this.w / 2, this.y + this.h, '#22d3ee', 3);
         } else if (P.has('squirrel')) {
           const wd = this.wallSide(g);
@@ -165,8 +173,23 @@ export class Player {
     }
     if (this.squash > 0) this.squash--;
     if (this.wjT > 0) this.wjT--;
+    if (this.flutterT > 0) this.flutterT--;
+    if (this.airJumpT > 0) this.airJumpT--;
     if (this.onGround && Math.abs(this.vx) > 1.2 && g.frame % 9 === 0) {
       g.dust(this.x + this.w / 2 - this.face * 6, this.y + this.h, 1);
+    }
+    // animal-suit motion trail: streaks spawn in world space at the heels and
+    // stay there, so they visibly trail behind while running — denser and
+    // longer for the "hot" moves (charge, shell-slide, cheetah sprint)
+    if (this.outfit && this.onGround) {
+      const spd = Math.abs(this.vx);
+      const hot = this.charging || this.sliding
+        || (this.outfit === 'cheetah' && spd > PLAYER.MAX_WALK);
+      if (spd > (hot ? 0.8 : 1.5) && g.frame % (hot ? 2 : 4) === 0) {
+        g.streak(this.x + this.w / 2 - this.face * (this.w / 2 + 1),
+          this.y + this.h - 2, -this.face, CREATURES[this.outfit].color,
+          3 + spd * (hot ? 2.2 : 1.2), hot ? 16 : 12);
+      }
     }
 
     if (this.shootCd > 0) this.shootCd--;
@@ -232,6 +255,7 @@ export class Player {
     if (this.dead) return;
     this.dead = true; this.deadT = 0;
     this.vy = -6; this.vx = 0;
+    this.outfit = null; // ROLLBACK strips the animal suit with the powers
     g.app.audio.die();
     g.floatText(this.x, this.y - 14, 'ROLLBACK...', '#ef4444');
     g.app.onPlayerDead();
@@ -239,7 +263,8 @@ export class Player {
 
   draw(g, ctx) {
     if (this.inv > 0 && this.inv % 6 < 3 && !this.dead) return;
-    const S = g.app.sprites.player;
+    let S = g.app.sprites.player;
+    if (this.outfit && !this.dead) S = getSuit(S, this.outfit); // animal costume
     const runs = S.run || [S.run1, S.run2]; // sheet kids cycle 6, pixel heroes 2
     let img = S.idle;
     if (this.dead) img = S.sad || S.jump;
@@ -255,8 +280,9 @@ export class Player {
     const dy = this.y + this.h - dh;
     if (this.powers.size) this.drawPowerFx(g, ctx, dx, dy, dw, dh);
     if (this.hasIndex) {
+      // static aura (no pulse — nothing animates while the player stands still)
       ctx.save();
-      ctx.globalAlpha = 0.25 + Math.sin(g.frame / 6) * 0.1;
+      ctx.globalAlpha = 0.22;
       ctx.fillStyle = '#fde047';
       ctx.fillRect(Math.round(dx) - 1, Math.round(dy), Math.round(dw) + 2, Math.round(dh));
       ctx.restore();
@@ -281,30 +307,16 @@ export class Player {
     }
   }
 
-  // Per-power animated effects, all driven by g.frame: each pose is visibly
-  // alive while the power is being USED (glide wings beat, shell spins,
-  // charge kicks up churn lines...). Passive powers pulse subtly.
+  // Per-power animated effects, all driven by g.frame — and ALL gated to the
+  // moment the power is actually being used (standing still shows nothing):
+  // glide wings beat, the shell spins, dive wings sweep, flutters/air jumps
+  // emit a brief burst. Passive looks live in the animal suit instead
+  // (animalSkins.js), and motion trails are world-space streaks (g.streak).
   drawPowerFx(g, ctx, dx, dy, dw, dh) {
     const P = this.powers;
     const f = g.frame;
     const col = id => CREATURES[id].color;
     const cx = dx + dw / 2;
-    // cheetah: speed lines streaming off the heels at top speed
-    if (P.has('cheetah') && Math.abs(this.vx) > 2.2) {
-      ctx.save();
-      ctx.strokeStyle = col('cheetah');
-      ctx.globalAlpha = 0.6;
-      const back = this.face < 0 ? dx + dw + 2 : dx - 2;
-      for (let i = 0; i < 3; i++) {
-        const ly = dy + dh * (0.3 + i * 0.22);
-        const len = 4 + ((f * 2 + i * 5) % 6);
-        ctx.beginPath();
-        ctx.moveTo(back, ly);
-        ctx.lineTo(back - this.face * len, ly);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
     // owl: wings beat while gliding
     if (P.has('owl') && this.gliding) {
       const flap = Math.sin(f / 4) * 3;
@@ -346,23 +358,25 @@ export class Player {
       }
       ctx.restore();
     }
-    // hummingbird: fast wing-blur flicker while airborne
-    if (P.has('hummingbird') && !this.onGround) {
+    // hummingbird: wing-blur flicker for a moment right after each flutter
+    if (P.has('hummingbird') && this.flutterT > 0) {
+      const k = this.flutterT / 14;
       ctx.save();
       ctx.strokeStyle = col('hummingbird');
-      ctx.globalAlpha = 0.4 + 0.3 * Math.abs(Math.sin(f * 0.9));
+      ctx.globalAlpha = (0.4 + 0.3 * Math.abs(Math.sin(f * 0.9))) * k;
       ctx.beginPath();
       ctx.arc(cx - this.face * 4, dy + 3, 2.5 + Math.abs(Math.sin(f * 0.9)) * 2, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
-    // kangaroo: pulsing charge ring under the feet while the air jump is banked
-    if (P.has('kangaroo') && !this.onGround && this.airJumps > 0) {
+    // kangaroo: quick expanding ring burst right after an air jump is spent
+    if (P.has('kangaroo') && this.airJumpT > 0) {
+      const k = 1 - this.airJumpT / 16;
       ctx.save();
       ctx.strokeStyle = col('kangaroo');
-      ctx.globalAlpha = 0.45 + 0.25 * Math.sin(f / 5);
+      ctx.globalAlpha = 0.6 * (1 - k);
       ctx.beginPath();
-      ctx.ellipse(cx, dy + dh + 2, 4 + Math.sin(f / 5) * 1.5, 1.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, dy + dh + 2, 3 + k * 7, 1.5 + k * 3, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -394,7 +408,7 @@ export class Player {
       ctx.stroke();
       ctx.restore();
     }
-    // rhino: horn out front + churn lines while charging
+    // rhino: horn out front while charging (the churn is world-space streaks)
     if (P.has('rhino') && this.charging) {
       const dir = this.face;
       ctx.save();
@@ -405,17 +419,6 @@ export class Player {
       ctx.lineTo(cx + dir * dw * 0.5, dy + dh * 0.62);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = col('rhino');
-      ctx.globalAlpha = 0.5;
-      const back = dir < 0 ? dx + dw + 2 : dx - 2;
-      for (let i = 0; i < 2; i++) {
-        const ly = dy + dh * (0.4 + i * 0.3);
-        const len = 5 + ((f * 2 + i * 4) % 5);
-        ctx.beginPath();
-        ctx.moveTo(back, ly);
-        ctx.lineTo(back - dir * len, ly);
-        ctx.stroke();
-      }
       ctx.restore();
     }
     // turtle: shell spinning over the body while sliding
@@ -435,14 +438,8 @@ export class Player {
       }
       ctx.restore();
     }
-    // chameleon: slow camouflage pulse washing over the skin
-    if (P.has('chameleon')) {
-      ctx.save();
-      ctx.globalAlpha = 0.10 + 0.08 * Math.sin(f / 9);
-      ctx.fillStyle = col('chameleon');
-      ctx.fillRect(Math.round(dx) - 1, Math.round(dy), Math.round(dw) + 2, Math.round(dh));
-      ctx.restore();
-    }
+    // chameleon: no always-on pulse — the camo look IS the suit
+    // (animalSkins.js), so nothing animates while the player stands still.
   }
 }
 
@@ -987,6 +984,33 @@ export class Plugin {
 }
 
 // ------------------------------------------------------------- particles ---
+// World-space motion streak: stays where it spawns (no velocity) so it trails
+// behind the runner as they move away from it. Game draws these BEHIND the
+// player (see Game.draw).
+export class Streak {
+  constructor(x, y, dir, color, len, life = 12) {
+    Object.assign(this, { x, y, dir, color, len, life, t: 0, removed: false });
+  }
+  update() {
+    this.t++;
+    if (this.t >= this.life) this.removed = true;
+  }
+  draw(g, ctx) {
+    const k = this.t / this.life;
+    ctx.save();
+    ctx.globalAlpha = 0.5 * (1 - k);
+    ctx.strokeStyle = this.color;
+    ctx.lineWidth = 1.5;
+    const grow = 1 + k * 0.8;
+    const y = Math.round(this.y - k * 2); // slight lift as it fades
+    ctx.beginPath();
+    ctx.moveTo(Math.round(this.x), y);
+    ctx.lineTo(Math.round(this.x + this.dir * this.len * grow), y);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 export class Particle {
   constructor(x, y, vx, vy, color, life = 26, size = 2) {
     Object.assign(this, { x, y, vx, vy, color, life, t: 0, size, removed: false });
