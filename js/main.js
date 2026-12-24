@@ -164,16 +164,17 @@ loadKidCharacters(app)
   .catch((e) => console.warn('character sheets unavailable:', e));
 
 // ---- Skins ---------------------------------------------------------------
-// ?skin=kratts swaps the procedural enemy art + datacenter backdrop for the
-// Wild Kratts Zachbot sheets and savanna panels (js/enemyskin.js); the
-// choice persists, ?skin=pixel restores the pixel cast. Everything stays
-// optional: sheets load lazily and any failure keeps the procedural art.
+// The Wild Kratts look is the DEFAULT: Zachbot enemy art + savanna backdrop
+// (js/enemyskin.js) replace the procedural cast/datacenter decor. Sheets load
+// lazily and any failure keeps the procedural art, so tests and the smoke bot
+// never depend on them. ?skin=pixel restores the procedural cast (persisted).
 const skinParam = new URLSearchParams(location.search).get('skin');
 if (skinParam === 'kratts' || skinParam === 'pixel') {
   try { localStorage.setItem('tabularis-run-skin', skinParam); } catch {}
 }
 let activeSkin = skinParam;
 if (!activeSkin) { try { activeSkin = localStorage.getItem('tabularis-run-skin'); } catch {} }
+if (!activeSkin) activeSkin = 'kratts'; // default: full Kratts reskin
 if (activeSkin === 'kratts') {
   loadKrattsSkin(app).catch((e) => console.warn('kratts skin unavailable:', e));
 }
