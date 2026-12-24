@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><title>powers</title></head>
+<body>
+<canvas id="game" width="480" height="270"></canvas>
+<script type="module">
+// Creature-powers validation harness: drives each creature power through
+// real Game.update() frames and asserts the mechanic fires.
+import { Game } from '../js/game.js';
+import { buildSprites } from '../js/sprites.js';
+import { AudioSys } from '../js/audio.js';
+import { PLAYER } from '../js/constants.js';
+import { Daemon, Blob, Snail } from '../js/entities.js';
+
+window.onerror = (m, s, l) => console.log('PAGEERROR: ' + m + ' @' + s + ':' + l);
+
+const app = {
+  input: { held: {}, pressed: {} },
+  audio: new AudioSys(),
+  sprites: buildSprites(),
+  rows: 0, score: 0, lives: 3,
+  dead: false, cleared: false,
+  addRows(n) { this.rows += n; },
+  addScore(n) { this.score += n; },
+  setCheckpoint() {},
+  onPlayerDead() { this.dead = true; },
+  onLevelClear() { this.cleared = true; },
+};
+const game = new Game(app);
+
+let pass = 0, fail = 0;
+const check = (name, ok, info = '') => {
+  if (ok) { pass++; console.log('PASS ' + name); }
+  else { fail++; console.log('FAIL ' + name + ' ' + info); }
+};
+const step = (held = {}, pressed = {}) => {
+  app.input.held = held; app.input.pressed = pressed; game.update();
+};
+const frames = n => { for (let i = 0; i < n; i++) step(); };
+function fresh() {
+  game.loadLevel(0, 0, null);
+  const p = game.player;
+  p.hurt = () => {};
+  app.input.held = {}; app.input.pressed = {};
+  return p;
+}
+// enemy constructors take TILE coords; row 13 sits on the row-14 floor
+function foeNear(p, cls, dx = 2) {
+  const e = new cls(Math.floor(p.x / 16) + dx, 13);
+  e.active = true;
+  game.enemies.push(e);
+  return e;
+}
+
+try {
+  // cheetah: top speed above Index
+  {
+    const p = fresh();
+    p.powers.add('cheetah');
+    for (let i = 0; i < 150; i++) step({ right: true });
+    check('cheetah speed', Math.abs(p.vx - PLAYER.MAX_CHEETAH) < 0.01, `vx=${p.vx}`);
+  }
+
+  // frog: higher ground jump than baseline (hold jump = no jump-cut)
+  {
+    const p = fresh(); frames(5);
+    let baseMin = 1e9;
+    for (let i = 0; i < 60; i++) { step({ jump: true }, i === 0 ? { jump: true } : {}); baseMin = Math.min(baseMin, p.y); }
+    const p2 = fresh(); frames(5);
+    p2.powers.add('frog');
+    let frogMin = 1e9;
+    for (let i = 0; i < 60; i++) { step({ jump: true }, i === 0 ? { jump: true } : {}); frogMin = Math.min(frogMin, p2.y); }
+    check('frog jump height', baseMin - frogMin > 20, `base=${baseMin} frog=${frogMin}`);
+  }
+
+  // kangaroo: one extra mid-air jump, no third
+  {
+    const p = fresh();
+    p.powers.add('kangaroo');
+    frames(5); // settle so airJumps is charged
+    step({ jump: true }, { jump: true }); // full ground jump (held = no cut)
+    frames(8);
+    step({ jump: true }, { jump: true });
+    check('kangaroo double jump', p.vy < 0 && p.airJumps === 0, `vy=${p.vy} airJumps=${p.airJumps}`);
+    for (let i = 0; i < 22; i++) step({ jump: true }); // past apex, falling
+    const before = p.vy;
+    step({ jump: true }, { jump: true });
+    check('kangaroo no triple', p.vy >= before && p.vy > -1, `vy=${p.vy} before=${before}`);
+  }
+
+  // hummingbird: capped mid-air flutters, reset on landing
+  {
+    const p = fresh();
+    p.powers.add('hummingbird');
+    frames(5);
+    step({ jump: true }, { jump: true });
+    frames(6);
+    step({ jump: true }, { jump: true });
+    check('hummingbird flutter', p.flutters === 1 && p.vy < 0, `vy=${p.vy} f=${p.flutters}`);
+    for (let i = 0; i < PLAYER.FLUTTER_MAX - 1; i++) { frames(2); step({ jump: true }, { jump: true }); }
+    check('hummingbird flutter cap', p.flutters === PLAYER.FLUTTER_MAX, `f=${p.flutters}`);
+    frames(60);
+    check('hummingbird landing reset', p.onGround && p.flutters === 0, `f=${p.flutters}`);
+  }
+
+  // owl: holding jump while falling glides at GLIDE_FALL
+  {
+    const p = fresh();
+    p.powers.add('owl');
+    frames(5);
+    step({ jump: true }, { jump: true });
+    for (let i = 0; i < 24; i++) step({ jump: true }); // held: full rise, glide kicks in
+    for (let i = 0; i < 8; i++) step(); // release: fall builds past glide speed
+    const fast = p.vy;
+    for (let i = 0; i < 10; i++) step({ jump: true });
+    check('owl glide', p.gliding && Math.abs(p.vy - PLAYER.GLIDE_FALL) < 0.01 && fast > PLAYER.GLIDE_FALL, `vy=${p.vy} fast=${fast}`);
+  }
+
+  // squirrel: wall jump off a solid column
+  {
+    const p = fresh();
+    p.powers.add('squirrel');
+    const wx = Math.floor(p.x / 16) + 2;
+    for (let ty = 10; ty <= 13; ty++) game.map[ty][wx] = '#';
+    p.x = wx * 16 - p.w + 1; // body clear of the wall, right edge reads it
+    p.y = 10 * 16 + 2;
+    p.vy = 1; p.onGround = false; p.coyote = 0;
+    step({}, { jump: true });
+    check('squirrel wall jump', p.vy <= PLAYER.WALL_JUMP_V + 0.33 && p.vy >= PLAYER.WALL_JUMP_V && p.vx < 0, `vy=${p.vy} vx=${p.vx}`);
+  }
+
+  // eagle: dive-bomb outruns terminal velocity, ends on landing
+  {
+    const p = fresh();
+    p.powers.add('eagle');
+    frames(5);
+    step({ jump: true }, { jump: true });
+    for (let i = 0; i < 10; i++) step({ jump: true });
+    step({ jump: true }, { down: true });
+    check('eagle dive', p.diving && p.vy >= PLAYER.DIVE_VY, `diving=${p.diving} vy=${p.vy}`);
+    frames(3);
+    check('eagle dive sustained', p.vy >= PLAYER.DIVE_VY - 0.01, `vy=${p.vy}`);
+    frames(60);
+    check('eagle dive ends on landing', p.onGround && !p.diving, `ground=${p.onGround} diving=${p.diving}`);
+  }
+
+  // rhino: charge speed, smashes a foe on contact, breaks bricks
+  {
+    const p = fresh();
+    p.powers.add('rhino');
+    const e = foeNear(p, Blob);
+    for (let i = 0; i < 120 && !e.dead; i++) step({ right: true, down: true });
+    check('rhino charge kills foe', e.dead && !p.dead, `dead=${e.dead}`);
+    const p2 = fresh();
+    p2.powers.add('rhino');
+    const bx = Math.floor((p2.x + p2.w) / 16) + 2;
+    const by = Math.floor((p2.y + 2) / 16); // body row, not the feet row
+    game.map[by][bx] = 'B';
+    for (let i = 0; i < 60 && game.map[by][bx] === 'B'; i++) step({ right: true, down: true });
+    check('rhino smashes brick', game.map[by][bx] !== 'B', `tile='${game.map[by][bx]}'`);
+  }
+
+  // turtle: shell-slide kills on contact
+  {
+    const p = fresh();
+    p.powers.add('turtle');
+    for (let i = 0; i < 30; i++) step({ right: true });
+    const e = foeNear(p, Blob);
+    let slid = false;
+    // keep pushing right so the slide sustains until contact
+    for (let i = 0; i < 150 && !e.dead; i++) { step({ right: true, down: true }); if (p.sliding) slid = true; }
+    check('turtle slide kills foe', slid && e.dead, `slid=${slid} dead=${e.dead}`);
+  }
+
+  // elephant: stomp shockwave pops a nearby foe
+  {
+    const p = fresh();
+    p.powers.add('elephant');
+    const ptx = Math.floor(p.x / 16);
+    game.enemies.length = 0;
+    const b1 = new Blob(ptx + 1, 13), b2 = new Blob(ptx + 3, 13);
+    b1.active = b2.active = true;
+    game.enemies.push(b1, b2);
+    p.x = b1.x; p.y = b1.y - 60; p.vy = 2; p.onGround = false; p.coyote = 0;
+    for (let i = 0; i < 90 && !(b1.dead && b2.dead); i++) step();
+    check('elephant shockwave', b1.dead && b2.dead, `b1=${b1.dead} b2=${b2.dead}`);
+  }
+
+  // lion: roar pops foes within radius, then cools down
+  {
+    const p = fresh();
+    p.powers.add('lion');
+    const e = foeNear(p, Snail);
+    step({}, { fire: true });
+    check('lion roar kills foe', e.dead, `dead=${e.dead}`);
+    check('lion roar cooldown', p.shootCd === PLAYER.ROAR_CD, `cd=${p.shootCd}`);
+    frames(10);
+    const e2 = foeNear(p, Snail);
+    step({}, { fire: true });
+    check('lion roar gated by cooldown', !e2.dead, `dead=${e2.dead}`);
+  }
+
+  // chameleon: daemons never lock on (control: they do without it)
+  {
+    const p = fresh();
+    p.powers.add('chameleon');
+    const d = new Daemon(Math.floor(p.x / 16) + 1, 8);
+    d.active = true;
+    game.enemies.push(d);
+    p.x = d.x; p.y = d.y0 + 40;
+    frames(30);
+    check('chameleon hides from daemons', d.state === 'hover', `state=${d.state}`);
+    const p2 = fresh();
+    const d2 = new Daemon(Math.floor(p2.x / 16) + 1, 8);
+    d2.active = true;
+    game.enemies.push(d2);
+    p2.x = d2.x; p2.y = d2.y0 + 40;
+    let dove = false;
+    for (let i = 0; i < 60; i++) { step(); if (d2.state === 'dive') dove = true; }
+    check('daemon dives without chameleon', dove, `state=${d2.state}`);
+  }
+
+  // integration: creature block -> pickup -> power granted
+  {
+    const p = fresh();
+    game.bumpBlock(32, 10); // 1-1 cheetah block
+    const item = game.items[game.items.length - 1];
+    check('block spawns pickup', !!item && item.kind === 'cheetah', `kind=${item && item.kind}`);
+    p.x = item.x; p.y = item.y - 20; p.vy = 1; p.onGround = false; p.coyote = 0;
+    for (let i = 0; i < 90 && !p.powers.has('cheetah'); i++) { p.x = item.x; step(); }
+    check('pickup grants power', p.powers.has('cheetah'), `powers=${[...p.powers]}`);
+  }
+
+  // damage chain untouched: a side hit still hurts, powers stay
+  {
+    const p = fresh();
+    p.powers.add('cheetah');
+    let hurtCount = 0;
+    const realHurt = Object.getPrototypeOf(p).hurt;
+    p.hurt = function (src) { hurtCount++; return realHurt.call(this, src); };
+    p.inv = 0;
+    const b = new Blob(Math.floor(p.x / 16), 13);
+    b.active = true;
+    game.enemies.push(b);
+    for (let i = 0; i < 10; i++) step();
+    check('hurt chain intact', hurtCount === 1 && p.powers.has('cheetah'), `hurt=${hurtCount}`);
+  }
+} catch (e) {
+  console.log('HARNESS ERROR: ' + (e.stack || e));
+  fail++;
+}
+console.log(`POWERS DONE: ${pass} passed, ${fail} failed`);
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 // Core engine: level loading, tile collisions, entity interactions, camera,
 // rendering. The app (main.js) owns meta-state: lives, score, screens.
 
-import { TILE, VIEW_W, VIEW_H, SOLID, ONEWAY, CLIMB, WORLDS } from './constants.js';
+import { TILE, VIEW_W, VIEW_H, SOLID, ONEWAY, CLIMB, WORLDS, PLAYER, CREATURES } from './constants.js';
 import { LEVELS } from './levels.js';
 import {
   Player, Blob, Snail, Wisp, Drone, Daemon, LockGate, Boss,
@@ -9,6 +9,11 @@ import {
 } from './entities.js';
 
 const T = TILE;
+
+// bump-block letter → creature id (the 12 creature powers)
+const CREATURE_BLOCK = Object.fromEntries(
+  Object.values(CREATURES).map(c => [c.block, Object.keys(CREATURES).find(k => CREATURES[k] === c)]),
+);
 
 export class Game {
   constructor(app) {
@@ -120,11 +125,18 @@ export class Game {
     let y0 = Math.floor(e.y / T), y1 = Math.floor((e.y + e.h - 0.01) / T);
     if (e.vx > 0) {
       for (let ty = y0; ty <= y1; ty++) {
-        if (this.solidAt(x1, ty)) { e.x = x1 * T - e.w; e.vx = 0; e.hitWall = true; break; }
+        if (this.solidAt(x1, ty)) {
+          // rhino charge smashes straight through bricks
+          if (isPlayer && e.charging && this.tileAt(x1, ty) === 'B') { this.smashBrick(x1, ty); continue; }
+          e.x = x1 * T - e.w; e.vx = 0; e.hitWall = true; break;
+        }
       }
     } else if (e.vx < 0) {
       for (let ty = y0; ty <= y1; ty++) {
-        if (this.solidAt(x0, ty)) { e.x = (x0 + 1) * T; e.vx = 0; e.hitWall = true; break; }
+        if (this.solidAt(x0, ty)) {
+          if (isPlayer && e.charging && this.tileAt(x0, ty) === 'B') { this.smashBrick(x0, ty); continue; }
+          e.x = (x0 + 1) * T; e.vx = 0; e.hitWall = true; break;
+        }
       }
     }
     // vertical
@@ -161,7 +173,7 @@ export class Game {
 
   bumpBlock(tx, ty) {
     const ch = this.map[ty][tx];
-    if (ch === '?' || ch === 'I' || ch === 'M' || ch === 'R') {
+    if (ch === '?' || CREATURE_BLOCK[ch] || ch === 'I' || ch === 'M' || ch === 'R') {
       this.map[ty][tx] = 'b';
       this.bumps.push({ tx, ty, t: 0 });
       if (ch === '?') {
@@ -172,12 +184,64 @@ export class Game {
         this.texts.push(new FloatText(tx * T + 8, ty * T - 6, '+1 row', '#22d3ee'));
       } else {
         this.app.audio.bump();
-        const kind = { I: 'index', M: 'mcp', R: 'scale' }[ch];
+        const kind = { I: 'index', M: 'mcp', R: 'scale' }[ch] || CREATURE_BLOCK[ch];
         this.items.push(new ItemPickup(tx, ty - 1, kind));
       }
     } else if (ch === 'B') {
       this.app.audio.bump();
       this.bumps.push({ tx, ty, t: 0 });
+    }
+  }
+
+  // rhino charge: a brick shatters into debris and leaves a gap
+  smashBrick(tx, ty) {
+    this.map[ty][tx] = ' ';
+    this.app.audio.explode();
+    this.app.addScore(10);
+    this.shake = Math.max(this.shake, 5);
+    for (let i = 0; i < 6; i++) {
+      this.particles.push(new Particle(tx * T + 8, ty * T + 8,
+        (Math.random() - 0.5) * 3.4, -Math.random() * 2.6, '#94a3b8', 24, 2));
+    }
+  }
+
+  // creature burst: pop a regular enemy outright (roar, shockwave, charge…)
+  burstEnemy(e) {
+    if (e.dead || e instanceof LockGate || e instanceof Boss) return;
+    if (e instanceof Snail) e.hp = 1; // one burst finishes it, score included
+    e.stomp(this);
+    this.spark(e.cx, e.y + 4, '#fbbf24', 5);
+  }
+
+  // elephant: a stomp sends a shockwave that pops nearby foes
+  stompShockwave(x, y) {
+    this.shake = Math.max(this.shake, 6);
+    this.app.audio.explode();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      this.particles.push(new Particle(x, y, Math.cos(a) * 2, Math.sin(a) * 1.2, '#64748b', 18, 2));
+    }
+    for (const e of this.enemies) {
+      if (e.dead || !e.active) continue;
+      if (Math.hypot(e.cx - x, e.y + e.h / 2 - y) <= PLAYER.STOMP_WAVE_R) this.burstEnemy(e);
+    }
+  }
+
+  // lion roar: radial burst around the player — pops nearby foes, cooldown
+  // lives on the player (shootCd); no effect on bosses (balance stays put)
+  roar(p) {
+    const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+    this.app.audio.explode();
+    this.shake = Math.max(this.shake, 8);
+    this.texts.push(new FloatText(cx, p.y - 12, 'ROAR!', '#fbbf24'));
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      this.particles.push(new Particle(cx + Math.cos(a) * 8, cy + Math.sin(a) * 8,
+        Math.cos(a) * 2.2, Math.sin(a) * 2.2, '#fbbf24', 20, 2));
+    }
+    for (const e of this.enemies) {
+      if (e.dead || !e.active) continue;
+      if (Math.hypot(e.cx - cx, e.y + e.h / 2 - cy) <= PLAYER.ROAR_R) this.burstEnemy(e);
     }
   }
 
@@ -259,6 +323,13 @@ export class Game {
     const targets = [...this.enemies.filter(e => e.active), ...(this.boss && this.boss.active ? [this.boss] : [])];
     for (const e of targets) {
       if (e.dead || !e.hits(p)) continue;
+      // creature powers bowl over regular foes: rhino charge, turtle
+      // shell-slide and eagle dive-bomb all kill on contact (no bounce)
+      if ((p.charging || p.sliding || p.diving) && !(e instanceof Boss)) {
+        this.burstEnemy(e);
+        this.shake = Math.max(this.shake, 4);
+        continue;
+      }
       // closing speed is relative: an enemy leaping up into the player's feet
       // is still a stomp, not a side hit
       const falling = p.vy - Math.min(0, e.vy || 0) > 0.5;
@@ -277,6 +348,8 @@ export class Game {
         p.vy = this.app.input.held.jump ? -6.2 : -4.2;
         this.spark(e.cx, e.y, '#ffffff', 5);
         if (!(e instanceof Boss)) this.shake = Math.max(this.shake, 4);
+        // elephant: the landing shockwave pops nearby foes too
+        if (p.powers.has('elephant')) this.stompShockwave(e.cx, e.y + e.h / 2);
       } else {
         p.hurt(this);
       }

@@ -1,14 +1,16 @@
 // Reachability of pickups and blocks.
 // - plugins: some column within ±3 tiles needs a standable floor at most
 //   5 rows below (the jump apex covers ~5 rows above the feet).
-// - '?'/'I'/'M' blocks: the column below (±1) needs a standable floor with
-//   the block 2..5 rows above it — close enough to head-bump, with room to
-//   stand underneath.
+// - '?'/'I'/'M'/'R'/creature blocks: the column below (±1) needs a standable
+//   floor with the block 2..5 rows above it — close enough to head-bump, with
+//   room to stand underneath.
 // Run: node test/validate-plugins.js
 
 import { LEVELS } from '../js/levels.js';
+import { CREATURES } from '../js/constants.js';
 
-const SOLID = new Set(['#', 'B', 'b', '|', 'T', '?', 'I', 'M', 'R']);
+const CREATURE_BLOCKS = new Set(Object.values(CREATURES).map(c => c.block));
+const SOLID = new Set(['#', 'B', 'b', '|', 'T', '?', 'I', 'M', 'R', ...CREATURE_BLOCKS]);
 let fail = 0, total = 0, blocks = 0;
 
 LEVELS.forEach((world, wi) => world.forEach((lvl, li) => {
@@ -35,7 +37,7 @@ LEVELS.forEach((world, wi) => world.forEach((lvl, li) => {
           console.log(`FAIL ${wi + 1}-${li + 1}: plugin at (${x},${y}) unreachable`);
           fail++;
         }
-      } else if (ch === '?' || ch === 'I' || ch === 'M' || ch === 'R') {
+      } else if (ch === '?' || ch === 'I' || ch === 'M' || ch === 'R' || CREATURE_BLOCKS.has(ch)) {
         blocks++;
         let ok = false;
         for (let cx = Math.max(0, x - 1); cx <= Math.min(W - 1, x + 1) && !ok; cx++) {

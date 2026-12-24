@@ -2,6 +2,8 @@
 // stay exact. Tile legend:
 //   '#' ground   'B' brick      'b' used block   '?' coin block
 //   'I' index block  'M' mcp block  'R' vertical-scaling block  '=' one-way platform
+//   creature blocks: C cheetah  O owl  J kangaroo  Q frog  Y hummingbird
+//     L squirrel  Z rhino  U turtle  E eagle  N elephant  G lion  V chameleon
 //   '^' spikes   'T' ssh tunnel top  '|' tunnel body   'H' climbable cable
 //   'o' coin (data row)  'F' commit flag  'K' BEGIN checkpoint  'S' start
 //   enemies: 'g' corrupt blob  's' slow query  'f' null wisp  'l' lock gate
@@ -46,6 +48,7 @@ function w1l1() {
   a.set(3, 13, 'S');
   a.hr(14, 16, 10, 'o');
   a.set(20, 10, 'R'); a.set(22, 10, '?'); a.set(24, 10, 'I');
+  a.set(32, 10, 'C'); // creature power: cheetah
   a.set(30, 13, 'g');
   a.tunnel(36);
   a.hr(44, 47, 10, '='); a.hr(44, 47, 7, 'o');
@@ -76,6 +79,8 @@ function w1l2() {
   a.gap(90, 93); a.gap(124, 127); a.gap(150, 152);
   a.set(3, 13, 'S');
   a.set(12, 10, '?'); a.set(14, 10, 'R');
+  a.set(33, 10, 'O'); // creature power: owl
+  a.set(85, 10, 'J'); // creature power: kangaroo
   a.set(18, 13, 'g');
   a.hr(24, 27, 10, '='); a.hr(24, 27, 7, 'o');
   a.set(32, 13, 's');
@@ -118,6 +123,8 @@ function w1l3() {
   a.set(10, 13, 'g');
   a.hr(16, 19, 10, '='); a.hr(16, 19, 7, 'o');
   a.set(26, 10, 'R'); a.set(28, 10, 'I');
+  a.set(35, 10, 'Q'); // creature power: frog
+  a.set(67, 10, 'Y'); // creature power: hummingbird
   a.set(34, 13, 's');
   a.lockGate(42);
   a.set(48, 13, 'g'); a.set(50, 13, 'g');
@@ -157,6 +164,8 @@ function w2l1() {
   a.set(3, 13, 'S');
   a.set(12, 13, 'g');
   a.set(16, 10, 'R'); a.set(18, 10, '?'); a.set(20, 10, 'I');
+  a.set(41, 10, 'L'); // creature power: squirrel
+  a.set(88, 10, 'Z'); // creature power: rhino
   a.set(26, 8, 'f');
   a.hr(30, 33, 10, '='); a.hr(30, 33, 7, 'o');
   a.set(40, 13, 's'); a.set(44, 13, 'g');
@@ -192,6 +201,7 @@ function w2l2() {
   a.set(10, 13, 'g'); a.set(14, 8, 'f');
   a.hr(20, 23, 10, '='); a.hr(20, 23, 7, 'o');
   a.set(28, 10, 'R'); a.set(30, 10, 'M');
+  a.set(37, 10, 'U'); // creature power: turtle
   a.set(36, 13, 's'); a.set(39, 13, 's');
   a.tunnel(46); // warp 1 → bonus
   a.spikes(52, 54);
@@ -201,6 +211,7 @@ function w2l2() {
   a.hr(81, 82, 11, '=');
   a.set(82, 7, 'v');
   a.set(90, 13, 's'); a.set(93, 13, 'g');
+  a.set(91, 10, 'E'); // creature power: eagle
   a.set(98, 10, '?'); a.set(100, 10, 'I');
   a.hr(111, 113, 11, '=');
   a.set(120, 8, 'f'); a.set(124, 13, 'g');
@@ -233,6 +244,8 @@ function w2l3() {
   a.set(10, 13, 's'); a.set(13, 8, 'f');
   a.spikes(18, 20);
   a.set(26, 10, 'R'); a.set(28, 10, 'I');
+  a.set(34, 10, 'N'); // creature power: elephant
+  a.set(63, 10, 'G'); // creature power: lion
   a.set(33, 13, 'g'); a.set(35, 13, 'g');
   a.hr(41, 42, 11, '=');
   a.lockGate(50); a.lockGate(56);
@@ -287,6 +300,7 @@ function w3l1() {
   a.hr(93, 94, 11, '=');
   a.set(93, 7, 'v');
   a.set(100, 13, 's'); a.set(102, 8, 'f'); a.set(104, 13, 'g');
+  a.set(137, 10, 'V'); // creature power: chameleon
   a.set(110, 10, 'M'); a.set(112, 10, '?');
   a.hr(119, 121, 11, '=');
   a.spikes(128, 130);

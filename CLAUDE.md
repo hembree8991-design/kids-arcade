@@ -91,7 +91,18 @@ test/             validators (node) + browser harnesses (chromium headless)
   and OG image all follow automatically.
 - Powers held at the flag carry into the next level: `onLevelClear`
   snapshots them into `app.carry`, `enterLevel` applies and clears it
-  (one-shot — deaths and fresh sessions never re-grant).
+  (one-shot — deaths and fresh sessions never re-grant). Creature powers
+  live in `player.powers` (a `Set` of creature ids) and serialize as an
+  array in the carry snapshot.
+- Creature powers are pure buffs and never touch the damage chain
+  (MCP → Index → Big → death). Mechanics: cheetah = top speed; owl = hold
+  jump while falling (glide); kangaroo = one extra air jump per airtime;
+  frog = higher jump; hummingbird = capped mid-air flutters; squirrel =
+  wall jump; rhino = hold ↓+dir on ground (charge, smashes 'B' bricks and
+  bowls over foes); turtle = hold ↓ while moving (shell slide, kills on
+  contact); eagle = press ↓ mid-air (dive-bomb); elephant = stomp
+  shockwave; lion = fire key without MCP (radial roar, skips bosses);
+  chameleon = daemons stop dive targeting you.
 - Entity activation is by camera proximity (horizontal normally, vertical in
   climb levels).
 
@@ -101,12 +112,14 @@ test/             validators (node) + browser harnesses (chromium headless)
 '#' ground   'B' brick   'b' used block   '=' one-way platform   '^' spikes
 'H' climbable cable (hold Up/Down to climb; jump key detaches)
 '?' coin block   'I' index block   'M' mcp block   'R' vertical-scaling block
+creature blocks: C cheetah  O owl  J kangaroo  Q frog  Y hummingbird
+  L squirrel  Z rhino  U turtle  E eagle  N elephant  G lion  V chameleon
 'T' ssh tunnel top (warp)  '|' tunnel body   'o' coin   'F' commit flag
 'K' BEGIN checkpoint   'S' start   'D' boss spawn   'p' hidden plugin
 enemies: 'g' blob  's' slow query  'f' wisp  'v' drone  'w' daemon  'l' lock gate
 ```
 
-Blocks `?/I/M/R` are **solid** (in `SOLID`) — otherwise head-bumps never fire.
+Blocks `?/I/M/R`/creature letters are **solid** (in `SOLID`) — otherwise head-bumps never fire.
 Warps: `T` tiles pair with `level.warps[i]` destinations in scan order.
 Boss levels set `{ boss: true }`; the flag stays inactive until the boss dies.
 Vertical levels set `{ vertical: true }` (camera, activation, validators and
@@ -140,10 +153,13 @@ the smoke bot all branch on it).
 pnpm test                         # = the three node validators below
 node js/levels.js                 # data sanity (S/F present, warps, row lengths)
 node test/validate-geometry.js    # pits/steps; vertical levels: BFS span chain
-node test/validate-plugins.js     # plugins AND ?/I/M/R blocks reachable
+node test/validate-plugins.js     # plugins AND ?/I/M/R/creature blocks reachable
 python3 -m http.server 8123 &     # serves RAW source (works without build); then:
 chromium --headless=new --no-sandbox --enable-logging=stderr \
   --virtual-time-budget=200000 http://localhost:8123/test/smoke.html 2>&1 | grep LEVEL
+# creature-mechanics harness (24 assertions, must end "0 failed"):
+chromium --headless=new --no-sandbox --enable-logging=stderr \
+  --virtual-time-budget=60000 http://localhost:8123/test/powers.html 2>&1 | grep POWERS
 ```
 
 CI (`.github/workflows/ci.yml`) runs the same suite on every push to `main`
@@ -211,7 +227,9 @@ Raw source (no build) has no env → analytics stays off, so the test suite and
   levels + boss). 3-3 "WAL ascent" is the vertical climb. Bosses: TABLE LOCK
   (3 hp), REPLICATION LAG (4), THE DEADLOCK (5) — W2+ throw orbs.
 - 27 hidden plugins (3 per regular level) — `TOTAL_PLUGINS` in main.js.
-- 35 bump blocks; one 'R' (Vertical Scaling RAM stick) per regular level.
+- 47 bump blocks; one 'R' (Vertical Scaling RAM stick) per regular level, plus
+  the 12 creature-power blocks (one of each per regular level, letters in the
+  tile legend; `CREATURES` registry in constants.js is the source of truth).
 - `FACTS` array in main.js: real product facts shown on clear screens.
 - Background ambience lives in `Game.drawBackground`: parallax datacenter
   (rack skyline + LEDs, patrol drones, data conduits, motes; vertical levels

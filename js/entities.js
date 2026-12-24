@@ -1,7 +1,7 @@
 // Game entities. Every entity has x,y,w,h (hitbox), update(g) and draw(g,ctx)
 // where g is the Game instance.
 
-import { GRAVITY, MAX_FALL, PLAYER, TILE, WORLDS } from './constants.js';
+import { GRAVITY, MAX_FALL, PLAYER, TILE, WORLDS, CREATURES } from './constants.js';
 
 const overlap = (a, b) =>
   a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -30,6 +30,11 @@ export class Player {
     this.coyote = 0; this.jbuf = 0;
     this.big = false;
     this.hasIndex = false; this.hasMCP = false;
+    // creature powers (pure buffs, ids from CREATURES). Not part of the
+    // damage chain: hits never strip them, only death (and level restart).
+    this.powers = new Set();
+    this.airJumps = 0; this.flutters = 0; this.varJump = false;
+    this.charging = false; this.sliding = false; this.diving = false; this.gliding = false;
     this.inv = 0; this.shootCd = 0;
     this.dead = false; this.deadT = 0;
     this.anim = 0;
@@ -47,9 +52,21 @@ export class Player {
     }
     if (this.frozen) return;
     const inp = g.app.input;
-    const maxSpd = this.hasIndex ? PLAYER.MAX_INDEX : PLAYER.MAX_WALK;
+    const P = this.powers;
+    let maxSpd = this.hasIndex ? PLAYER.MAX_INDEX : PLAYER.MAX_WALK;
+    if (P.has('cheetah')) maxSpd = PLAYER.MAX_CHEETAH;
     const acc = this.onGround ? PLAYER.ACCEL : PLAYER.AIR_ACCEL;
-    if (inp.held.left) { this.vx = Math.max(this.vx - acc, -maxSpd); this.face = -1; }
+    // rhino charge / turtle shell-slide: hold DOWN (charge needs a direction)
+    this.charging = P.has('rhino') && this.onGround && inp.held.down
+      && (inp.held.left || inp.held.right);
+    this.sliding = !this.charging && P.has('turtle') && this.onGround && inp.held.down
+      && Math.abs(this.vx) > 0.6;
+    if (this.charging) {
+      const dir = inp.held.left ? -1 : 1;
+      this.face = dir;
+      this.vx = dir * PLAYER.CHARGE_SPD;
+    }
+    else if (inp.held.left) { this.vx = Math.max(this.vx - acc, -maxSpd); this.face = -1; }
     else if (inp.held.right) { this.vx = Math.min(this.vx + acc, maxSpd); this.face = 1; }
     else if (this.onGround) { this.vx *= PLAYER.FRICTION; if (Math.abs(this.vx) < 0.05) this.vx = 0; }
 
@@ -66,14 +83,45 @@ export class Player {
     }
 
     if (!this.climbing) {
+      const jumpV = P.has('frog') ? PLAYER.JUMP_V_FROG
+        : this.hasIndex ? PLAYER.JUMP_V_INDEX : PLAYER.JUMP_V;
+      // variable jump height: release to cut — checked BEFORE new jumps so a
+      // jump fired this frame keeps its full velocity
+      if (this.varJump && !inp.held.jump && this.vy < -2.4) this.vy = -2.4;
       if (inp.pressed.jump) this.jbuf = PLAYER.JBUF;
       if (this.jbuf > 0 && this.coyote > 0) {
-        this.vy = this.hasIndex ? PLAYER.JUMP_V_INDEX : PLAYER.JUMP_V;
+        this.vy = jumpV;
         this.coyote = 0; this.jbuf = 0;
+        this.varJump = true; // variable jump height (release to cut)
         g.app.audio.jump();
+      } else if (this.jbuf > 0 && !this.onGround) {
+        // mid-air creature assists — one per jump press
+        if (P.has('kangaroo') && this.airJumps > 0) {
+          this.vy = jumpV * 0.92; this.airJumps--; this.jbuf = 0;
+          this.varJump = true;
+          g.app.audio.jump();
+        } else if (P.has('hummingbird') && this.flutters < PLAYER.FLUTTER_MAX) {
+          this.vy = PLAYER.FLUTTER_VY; this.flutters++; this.jbuf = 0;
+          this.varJump = false;
+          g.spark(this.x + this.w / 2, this.y + this.h, '#22d3ee', 3);
+        } else if (P.has('squirrel')) {
+          const wd = this.wallSide(g);
+          if (wd) {
+            this.vy = PLAYER.WALL_JUMP_V;
+            this.vx = -wd * PLAYER.WALL_JUMP_VX;
+            this.face = -wd; this.jbuf = 0;
+            this.varJump = false;
+            g.dust(this.x + (wd < 0 ? 0 : this.w), this.y + this.h / 2, 3);
+          }
+        }
       }
       if (this.jbuf > 0) this.jbuf--;
-      if (!inp.held.jump && this.vy < -2.4) this.vy = -2.4;
+      // eagle: press DOWN mid-air to commit to a dive-bomb swoop
+      if (P.has('eagle') && inp.pressed.down && !this.onGround && !this.diving) {
+        this.diving = true;
+        g.app.audio.shoot();
+      }
+      if (this.diving) { this.vy = PLAYER.DIVE_VY; this.gliding = false; }
     }
 
     const vyBefore = this.vy;
@@ -89,9 +137,24 @@ export class Player {
       this.anim += 3;
     } else {
       this.vy = Math.min(this.vy + GRAVITY, MAX_FALL);
+      // owl: hold JUMP while falling for a slow, steerable glide
+      this.gliding = P.has('owl') && !this.onGround && !this.diving
+        && this.vy > PLAYER.GLIDE_FALL && inp.held.jump;
+      if (this.gliding) this.vy = PLAYER.GLIDE_FALL;
+      // eagle dive outruns terminal velocity — re-assert after gravity clamps
+      if (this.diving) this.vy = PLAYER.DIVE_VY;
     }
     g.moveEntity(this, true);
     this.coyote = this.climbing ? 0 : (this.onGround ? PLAYER.COYOTE : Math.max(0, this.coyote - 1));
+
+    // fresh airtime: kangaroo regains its jump, hummingbird its flutters.
+    // Kept topped up while grounded (a spawn that starts grounded never sees
+    // the landing transition).
+    if (this.onGround) {
+      this.airJumps = P.has('kangaroo') ? 1 : 0;
+      this.flutters = 0;
+      if (!wasGround) { this.diving = false; this.gliding = false; }
+    }
 
     // game feel: landing squash + dust, run dust
     if (!wasGround && this.onGround && vyBefore > 3.4) {
@@ -108,9 +171,25 @@ export class Player {
       g.bolts.push(new Bolt(this.x + this.w / 2, this.y + 4, this.face));
       this.shootCd = 16;
       g.app.audio.shoot();
+    } else if (!this.hasMCP && P.has('lion') && inp.pressed.fire && this.shootCd === 0) {
+      // lion roar: radial burst — pops nearby foes, no MCP required
+      this.shootCd = PLAYER.ROAR_CD;
+      g.roar(this);
     }
     if (this.inv > 0) this.inv--;
     this.anim += Math.abs(this.vx) * 0.6;
+  }
+
+  // Which side is a wall on? -1 left, 1 right, 0 neither (squirrel wall jumps)
+  wallSide(g) {
+    if (this.onGround) return 0;
+    const y0 = Math.floor(this.y / TILE), y1 = Math.floor((this.y + this.h - 1) / TILE);
+    const lx = Math.floor((this.x - 1) / TILE), rx = Math.floor((this.x + this.w) / TILE);
+    for (let ty = y0; ty <= y1; ty++) {
+      if (g.solidAt(lx, ty)) return -1;
+      if (g.solidAt(rx, ty)) return 1;
+    }
+    return 0;
   }
 
   grow(g) {
@@ -171,6 +250,15 @@ export class Player {
     const dh = kid ? img.height * S.k : 14;
     const dx = this.x + this.w / 2 - dw / 2;
     const dy = this.y + this.h - dh;
+    if (this.powers.size) {
+      // soft aura in the color of the first creature power held
+      const col = CREATURES[this.powers.values().next().value].color;
+      ctx.save();
+      ctx.globalAlpha = 0.14 + Math.sin(g.frame / 7) * 0.05;
+      ctx.fillStyle = col;
+      ctx.fillRect(Math.round(dx) - 1, Math.round(dy), Math.round(dw) + 2, Math.round(dh));
+      ctx.restore();
+    }
     if (this.hasIndex) {
       ctx.save();
       ctx.globalAlpha = 0.25 + Math.sin(g.frame / 6) * 0.1;
@@ -347,7 +435,9 @@ export class Daemon extends Enemy {
     if (this.state === 'hover') {
       this.y = this.y0 + Math.sin(this.t * 0.06) * 4;
       if (this.cd > 0) this.cd--;
-      else if (!p.dead && Math.abs(p.x - this.x) < 70 && p.y > this.y + 20) {
+      // chameleon power: daemons don't lock on — the player is "invisible"
+      else if (!p.dead && !p.powers.has('chameleon')
+        && Math.abs(p.x - this.x) < 70 && p.y > this.y + 20) {
         const dx = p.x - this.x, dy = p.y - this.y;
         const len = Math.hypot(dx, dy) || 1;
         this.vx = (dx / len) * 2; this.vy = (dy / len) * 2;
@@ -614,6 +704,11 @@ function grantPower(g, x, y, kind) {
   } else if (kind === 'scale') {
     if (g.player.grow(g)) g.floatText(x, y - 10, 'VERTICAL SCALING! server upgraded', '#34d399');
     else g.floatText(x, y - 10, 'already at max capacity +500', '#34d399');
+  } else if (CREATURES[kind]) {
+    const c = CREATURES[kind];
+    g.player.powers.add(kind);
+    g.floatText(x, y - 10, c.text + ' +500', c.color);
+    g.spark(x + 7, y + 7, c.color, 8);
   } else {
     g.player.hasMCP = true;
     g.floatText(x, y - 10, 'MCP AGENT ONLINE — press X', '#a78bfa');
@@ -625,7 +720,7 @@ export class ItemPickup {
   constructor(tx, ty, kind) {
     this.x = tx * TILE; this.y = ty * TILE;
     this.w = 14; this.h = 14;
-    this.kind = kind; // 'index' | 'scale' | 'mcp'
+    this.kind = kind; // 'index' | 'scale' | 'mcp' | creature id (CREATURES)
     this.t = 0; this.removed = false;
     this.riseFrom = this.y + 14;
   }
@@ -639,7 +734,8 @@ export class ItemPickup {
   draw(g, ctx) {
     const rise = Math.min(1, this.t / 18);
     const y = this.riseFrom + (this.y - this.riseFrom) * rise + (rise === 1 ? Math.sin(this.t / 12) * 2 : 0);
-    const img = { index: g.app.sprites.indexItem, scale: g.app.sprites.scaleItem, mcp: g.app.sprites.mcpItem }[this.kind];
+    const img = { index: g.app.sprites.indexItem, scale: g.app.sprites.scaleItem, mcp: g.app.sprites.mcpItem }[this.kind]
+      || g.app.sprites.creatureItems[this.kind];
     drawSprite(ctx, img, this.x + 1, y);
   }
 }
@@ -676,7 +772,8 @@ export class SkyDrop {
   }
   draw(g, ctx) {
     if (this.landed && this.t > 1050 && this.t % 8 < 4) return; // about to despawn
-    const img = { index: g.app.sprites.indexItem, scale: g.app.sprites.scaleItem, mcp: g.app.sprites.mcpItem }[this.kind];
+    const img = { index: g.app.sprites.indexItem, scale: g.app.sprites.scaleItem, mcp: g.app.sprites.mcpItem }[this.kind]
+      || g.app.sprites.creatureItems[this.kind];
     const sway = this.landed ? 0 : Math.sin(this.t / 16) * 2;
     drawSprite(ctx, img, this.x + 1 + sway, this.y);
     if (!this.landed) {

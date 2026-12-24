@@ -29,6 +29,7 @@ pixel art and procedural chiptune audio (WebAudio). The entire game is this fold
 | Power-up: Vertical Scaling | RAM stick — grow Mario-style, absorb one hit |
 | Power-up: Index | Faster run, higher jump |
 | Power-up: MCP Agent | Press X to shoot queries |
+| Creature powers (12) | Bump the lettered blocks: **Cheetah** speed, **Owl** glide, **Kangaroo** double jump, **Frog** super jump, **Hummingbird** flutter, **Squirrel** wall jump, **Rhino** charge (↓+dir, smashes bricks), **Turtle** shell slide (↓), **Eagle** dive-bomb (↓ mid-air), **Elephant** stomp shockwave, **Lion** roar (X), **Chameleon** stealth from daemons |
 | Checkpoints | `BEGIN;` — death is a `ROLLBACK` |
 | Level end | `COMMIT;` flag |
 | Warp pipes | SSH tunnels |
@@ -94,7 +95,7 @@ To also embed it inside tabularis-website, use an iframe (note
 
 - `node js/levels.js` — level data sanity (start/flag/warp counts, row lengths)
 - `node test/validate-geometry.js` — analytic traversability (pit widths, step heights)
-- `node test/validate-plugins.js` — every plugin AND every `?`/`I`/`M` block is reachable
+- `node test/validate-plugins.js` — every plugin AND every `?`/`I`/`M`/creature block is reachable
 - vertical levels: BFS over platform spans proves the climb connects ground → flag
 - `test/og.html` — regenerates `public/og.png` (screenshot at 1200×630)
 - `test/icon.html` — regenerates the PWA icons (screenshot at 512 / 192)
