@@ -34,6 +34,7 @@ export class Player {
     // damage chain: hits never strip them, only death (and level restart).
     this.powers = new Set();
     this.airJumps = 0; this.flutters = 0; this.varJump = false;
+    this.wjT = 0; // wall-jump trail animation timer
     this.charging = false; this.sliding = false; this.diving = false; this.gliding = false;
     this.inv = 0; this.shootCd = 0;
     this.dead = false; this.deadT = 0;
@@ -111,6 +112,7 @@ export class Player {
             this.vx = -wd * PLAYER.WALL_JUMP_VX;
             this.face = -wd; this.jbuf = 0;
             this.varJump = false;
+            this.wjT = 12;
             g.dust(this.x + (wd < 0 ? 0 : this.w), this.y + this.h / 2, 3);
           }
         }
@@ -162,6 +164,7 @@ export class Player {
       g.dust(this.x + this.w / 2, this.y + this.h, 4);
     }
     if (this.squash > 0) this.squash--;
+    if (this.wjT > 0) this.wjT--;
     if (this.onGround && Math.abs(this.vx) > 1.2 && g.frame % 9 === 0) {
       g.dust(this.x + this.w / 2 - this.face * 6, this.y + this.h, 1);
     }
@@ -250,15 +253,7 @@ export class Player {
     const dh = kid ? img.height * S.k : 14;
     const dx = this.x + this.w / 2 - dw / 2;
     const dy = this.y + this.h - dh;
-    if (this.powers.size) {
-      // soft aura in the color of the first creature power held
-      const col = CREATURES[this.powers.values().next().value].color;
-      ctx.save();
-      ctx.globalAlpha = 0.14 + Math.sin(g.frame / 7) * 0.05;
-      ctx.fillStyle = col;
-      ctx.fillRect(Math.round(dx) - 1, Math.round(dy), Math.round(dw) + 2, Math.round(dh));
-      ctx.restore();
-    }
+    if (this.powers.size) this.drawPowerFx(g, ctx, dx, dy, dw, dh);
     if (this.hasIndex) {
       ctx.save();
       ctx.globalAlpha = 0.25 + Math.sin(g.frame / 6) * 0.1;
@@ -283,6 +278,170 @@ export class Player {
       ctx.fillStyle = '#a78bfa';
       ctx.fillRect(Math.round(dx + dw / 2 + Math.cos(a) * dw * 0.7),
         Math.round(dy + dh * 0.45 + Math.sin(a) * dh * 0.4), 2, 2);
+    }
+  }
+
+  // Per-power animated effects, all driven by g.frame: each pose is visibly
+  // alive while the power is being USED (glide wings beat, shell spins,
+  // charge kicks up churn lines...). Passive powers pulse subtly.
+  drawPowerFx(g, ctx, dx, dy, dw, dh) {
+    const P = this.powers;
+    const f = g.frame;
+    const col = id => CREATURES[id].color;
+    const cx = dx + dw / 2;
+    // cheetah: speed lines streaming off the heels at top speed
+    if (P.has('cheetah') && Math.abs(this.vx) > 2.2) {
+      ctx.save();
+      ctx.strokeStyle = col('cheetah');
+      ctx.globalAlpha = 0.6;
+      const back = this.face < 0 ? dx + dw + 2 : dx - 2;
+      for (let i = 0; i < 3; i++) {
+        const ly = dy + dh * (0.3 + i * 0.22);
+        const len = 4 + ((f * 2 + i * 5) % 6);
+        ctx.beginPath();
+        ctx.moveTo(back, ly);
+        ctx.lineTo(back - this.face * len, ly);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // owl: wings beat while gliding
+    if (P.has('owl') && this.gliding) {
+      const flap = Math.sin(f / 4) * 3;
+      ctx.save();
+      ctx.fillStyle = col('owl');
+      ctx.globalAlpha = 0.85;
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + s * 3, dy + dh * 0.35);
+        ctx.lineTo(cx + s * 9, dy + dh * 0.25 + flap);
+        ctx.lineTo(cx + s * 2, dy + dh * 0.55);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // eagle: swept wings + upward air wash while dive-bombing
+    if (P.has('eagle') && this.diving) {
+      ctx.save();
+      ctx.fillStyle = col('eagle');
+      ctx.globalAlpha = 0.85;
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + s * 3, dy + dh * 0.3);
+        ctx.lineTo(cx + s * 8, dy - 3);
+        ctx.lineTo(cx + s * 2, dy + dh * 0.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = col('eagle');
+      ctx.globalAlpha = 0.5;
+      for (let i = 0; i < 3; i++) {
+        const lx = dx + dw * (0.2 + i * 0.3);
+        const ly = dy - 2 - ((f * 3 + i * 7) % 9);
+        ctx.beginPath();
+        ctx.moveTo(lx, ly + 6);
+        ctx.lineTo(lx, ly);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // hummingbird: fast wing-blur flicker while airborne
+    if (P.has('hummingbird') && !this.onGround) {
+      ctx.save();
+      ctx.strokeStyle = col('hummingbird');
+      ctx.globalAlpha = 0.4 + 0.3 * Math.abs(Math.sin(f * 0.9));
+      ctx.beginPath();
+      ctx.arc(cx - this.face * 4, dy + 3, 2.5 + Math.abs(Math.sin(f * 0.9)) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // kangaroo: pulsing charge ring under the feet while the air jump is banked
+    if (P.has('kangaroo') && !this.onGround && this.airJumps > 0) {
+      ctx.save();
+      ctx.strokeStyle = col('kangaroo');
+      ctx.globalAlpha = 0.45 + 0.25 * Math.sin(f / 5);
+      ctx.beginPath();
+      ctx.ellipse(cx, dy + dh + 2, 4 + Math.sin(f / 5) * 1.5, 1.8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // frog: kick dashes off the heels on the way up
+    if (P.has('frog') && !this.onGround && this.vy < -2) {
+      ctx.save();
+      ctx.strokeStyle = col('frog');
+      ctx.globalAlpha = 0.55;
+      const back = this.face < 0 ? dx + dw + 1 : dx - 1;
+      for (let i = 0; i < 2; i++) {
+        const ly = dy + dh - 2 - i * 3;
+        ctx.beginPath();
+        ctx.moveTo(back, ly);
+        ctx.lineTo(back - this.face * 3, ly + 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // squirrel: kick-off arc on the wall side right after a wall jump
+    if (P.has('squirrel') && this.wjT > 0) {
+      const k = this.wjT / 12;
+      ctx.save();
+      ctx.strokeStyle = col('squirrel');
+      ctx.globalAlpha = 0.7 * k;
+      const wx = this.face < 0 ? dx + dw : dx;
+      const a0 = this.face < 0 ? -1.1 : Math.PI - 1.1;
+      ctx.beginPath();
+      ctx.arc(wx, dy + dh * 0.5, 4 + (1 - k) * 5, a0, a0 + 2.2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // rhino: horn out front + churn lines while charging
+    if (P.has('rhino') && this.charging) {
+      const dir = this.face;
+      ctx.save();
+      ctx.fillStyle = col('rhino');
+      ctx.beginPath();
+      ctx.moveTo(cx + dir * dw * 0.5, dy + dh * 0.3);
+      ctx.lineTo(cx + dir * (dw * 0.5 + 5), dy + dh * 0.48);
+      ctx.lineTo(cx + dir * dw * 0.5, dy + dh * 0.62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = col('rhino');
+      ctx.globalAlpha = 0.5;
+      const back = dir < 0 ? dx + dw + 2 : dx - 2;
+      for (let i = 0; i < 2; i++) {
+        const ly = dy + dh * (0.4 + i * 0.3);
+        const len = 5 + ((f * 2 + i * 4) % 5);
+        ctx.beginPath();
+        ctx.moveTo(back, ly);
+        ctx.lineTo(back - dir * len, ly);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // turtle: shell spinning over the body while sliding
+    if (P.has('turtle') && this.sliding) {
+      ctx.save();
+      ctx.strokeStyle = col('turtle');
+      ctx.fillStyle = col('turtle');
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.ellipse(cx, dy + dh * 0.6, dw * 0.75, dh * 0.55, 0, Math.PI, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 3; i++) {
+        const a = f / 3 + i * (Math.PI * 2 / 3);
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * dw * 0.55, dy + dh * 0.62 - Math.abs(Math.sin(a)) * 4, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // chameleon: slow camouflage pulse washing over the skin
+    if (P.has('chameleon')) {
+      ctx.save();
+      ctx.globalAlpha = 0.10 + 0.08 * Math.sin(f / 9);
+      ctx.fillStyle = col('chameleon');
+      ctx.fillRect(Math.round(dx) - 1, Math.round(dy), Math.round(dw) + 2, Math.round(dh));
+      ctx.restore();
     }
   }
 }
@@ -709,6 +868,7 @@ function grantPower(g, x, y, kind) {
     g.player.powers.add(kind);
     g.floatText(x, y - 10, c.text + ' +500', c.color);
     g.spark(x + 7, y + 7, c.color, 8);
+    g.rings.push(new Ring(x + 7, y + 7, c.color, 20, 16));
   } else {
     g.player.hasMCP = true;
     g.floatText(x, y - 10, 'MCP AGENT ONLINE — press X', '#a78bfa');
@@ -842,6 +1002,24 @@ export class Particle {
     ctx.globalAlpha = 1 - this.t / this.life;
     ctx.fillStyle = this.color;
     ctx.fillRect(Math.round(this.x), Math.round(this.y), this.size, this.size);
+    ctx.restore();
+  }
+}
+
+export class Ring {
+  constructor(x, y, color, maxR, life = 18) {
+    Object.assign(this, { x, y, color, maxR, life, t: 0, removed: false });
+  }
+  update() { this.t++; if (this.t >= this.life) this.removed = true; }
+  draw(g, ctx) {
+    const k = this.t / this.life;
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = this.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, 3 + (this.maxR - 3) * k, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 }

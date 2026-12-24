@@ -103,6 +103,12 @@ test/             validators (node) + browser harnesses (chromium headless)
   contact); eagle = press ↓ mid-air (dive-bomb); elephant = stomp
   shockwave; lion = fire key without MCP (radial roar, skips bosses);
   chameleon = daemons stop dive targeting you.
+- Powers are visualized with per-frame animations (`Player.drawPowerFx` in
+  entities.js): cheetah speed lines, beating owl glide wings, eagle swept
+  dive wings, hummingbird wing-blur, kangaroo charge ring, frog kick dashes,
+  squirrel kick-off arc (via the `wjT` timer), rhino horn + churn lines,
+  spinning turtle shell, chameleon camo pulse. Roar / stomp shockwave /
+  power grants emit expanding `Ring` effects (`Game.rings`).
 - Entity activation is by camera proximity (horizontal normally, vertical in
   climb levels).
 

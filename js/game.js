@@ -5,7 +5,7 @@ import { TILE, VIEW_W, VIEW_H, SOLID, ONEWAY, CLIMB, WORLDS, PLAYER, CREATURES }
 import { LEVELS } from './levels.js';
 import {
   Player, Blob, Snail, Wisp, Drone, Daemon, LockGate, Boss,
-  ItemPickup, SkyDrop, Plugin, Particle, FloatText, overlap,
+  ItemPickup, SkyDrop, Plugin, Particle, FloatText, Ring, overlap,
 } from './entities.js';
 
 const T = TILE;
@@ -43,6 +43,7 @@ export class Game {
     this.orbs = [];
     this.particles = [];
     this.texts = [];
+    this.rings = [];
     this.bumps = [];
     this.warpTs = [];
     this.flags = [];
@@ -217,6 +218,8 @@ export class Game {
   stompShockwave(x, y) {
     this.shake = Math.max(this.shake, 6);
     this.app.audio.explode();
+    this.rings.push(new Ring(x, y, '#94a3b8', PLAYER.STOMP_WAVE_R, 16));
+    this.rings.push(new Ring(x, y, '#e2e8f0', PLAYER.STOMP_WAVE_R * 0.6, 12));
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;
       this.particles.push(new Particle(x, y, Math.cos(a) * 2, Math.sin(a) * 1.2, '#64748b', 18, 2));
@@ -234,6 +237,8 @@ export class Game {
     this.app.audio.explode();
     this.shake = Math.max(this.shake, 8);
     this.texts.push(new FloatText(cx, p.y - 12, 'ROAR!', '#fbbf24'));
+    this.rings.push(new Ring(cx, cy, '#fbbf24', PLAYER.ROAR_R, 16));
+    this.rings.push(new Ring(cx, cy, '#fef3c7', PLAYER.ROAR_R * 0.6, 12));
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
       this.particles.push(new Particle(cx + Math.cos(a) * 8, cy + Math.sin(a) * 8,
@@ -295,13 +300,13 @@ export class Game {
         this.texts.push(new FloatText(Math.min(tx, this.W - 3) * T + 8, 26, 'HOTFIX INBOUND', '#a78bfa'));
       }
     }
-    for (const arr of [this.items, this.bolts, this.orbs, this.particles, this.texts]) {
+    for (const arr of [this.items, this.bolts, this.orbs, this.particles, this.texts, this.rings]) {
       for (const o of arr) o.update(this);
     }
     for (const b of this.bumps) b.t++;
     this.bumps = this.bumps.filter(b => b.t < 10);
     this.enemies = this.enemies.filter(e => !e.removed);
-    for (const k of ['items', 'bolts', 'orbs', 'particles', 'texts']) {
+    for (const k of ['items', 'bolts', 'orbs', 'particles', 'texts', 'rings']) {
       this[k] = this[k].filter(o => !o.removed);
     }
     if (this.boss?.removed) this.boss = null;
@@ -518,6 +523,7 @@ export class Game {
     for (const b of this.bolts) b.draw(this, ctx);
     for (const o of this.orbs) o.draw(this, ctx);
     for (const pt of this.particles) pt.draw(this, ctx);
+    for (const r of this.rings) r.draw(this, ctx);
     for (const t of this.texts) t.draw(this, ctx);
 
     ctx.restore();
